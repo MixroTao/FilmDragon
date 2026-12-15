@@ -188,6 +188,9 @@ final class Inspector: Surface {
         num(L("Temperature"),d.temperature ?? camera?.temperature ?? 5500,2000...50000,0,10,
             unit:"K",log:true,axis:.temperature) { $0.recipe.develop.temperature=$1 }
         num(L("Tint"),d.tint ?? camera?.tint ?? 0,-150...150,1,0.5,axis:.tint) { $0.recipe.develop.tint=$1 }
+        num(L("Highlights"),d.highlightEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.highlightEV=$1 }
+        num(L("Middle gray"),d.midGrayEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.midGrayEV=$1 }
+        num(L("Shadows"),d.shadowEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.shadowEV=$1 }
         guard pro else { return }
         if let camera {
             toggle(L("Camera baseline"),d.useBaseline,readout:String(format:"%+.2f EV",camera.baseline)) {

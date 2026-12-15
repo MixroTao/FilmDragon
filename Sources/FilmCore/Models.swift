@@ -9,6 +9,10 @@ public struct DragonError: LocalizedError {
 
 public struct Develop: Equatable, Sendable {
     public var ev: Float = 0
+    public var highlightEV: Float = 0
+    public var midGrayEV: Float = 0
+    public var shadowEV: Float = 0
+    public static let toneRange:ClosedRange<Float> = -2...2
     /// Scene to display rendering for the non-film path only.
     public var useOOTF = true
     public var temperature: Float?

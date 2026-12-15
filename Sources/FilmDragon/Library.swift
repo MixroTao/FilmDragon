@@ -141,6 +141,9 @@ final class PreviewWorker {
                 do {
                     var raw=r.develop
                     raw.ev=0
+                    raw.highlightEV=0
+                    raw.midGrayEV=0
+                    raw.shadowEV=0
                     raw.useOOTF=false
                     raw.matchPreview=false
                     let pixels:RawFrame

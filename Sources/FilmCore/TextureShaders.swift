@@ -5,7 +5,7 @@ extension Shaders {
                            device half4* out [[buffer(1)]],
                            device const float3* sensor [[buffer(2)]],
                            constant float4* p [[buffer(3)]],uint i [[thread_position_in_grid]]) {
-        float3 exposed=sceneExposure(float3(raw[i].rgb)*p[0].x,p,sensor);
+        float3 exposed=sceneExposure(adjustedScene(float3(raw[i].rgb),p),p,sensor);
         out[i]=half4(half3(clamp(exposed,0.f,65504.f)),1.h);
     }
     kernel void filmDensity(device const half4* input [[buffer(0)]],
@@ -14,7 +14,7 @@ extension Shaders {
                             device const float3* sensor [[buffer(3)]],
                             constant float4* p [[buffer(4)]],uint i [[thread_position_in_grid]]) {
         float3 exposure=float3(input[i].rgb);
-        if(p[12].y==0) exposure=sceneExposure(exposure*p[0].x,p,sensor);
+        if(p[12].y==0) exposure=sceneExposure(adjustedScene(exposure,p),p,sensor);
         out[i]=half4(half3(formDyes(exposure,p,curves)),1.h);
     }
     inline int reflectedIndex(int x,int n) {

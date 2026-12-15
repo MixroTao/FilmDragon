@@ -110,6 +110,61 @@ func exportNames() throws {
     }
     print("Export names · \(names.count) unique film names, PQ, RGB, mono, Apple JPEG and HEIC")
 }
+func tonalControls(_ engine:Renderer) throws {
+    let ramp=try engine.target(width:1201,height:16) { x,_ in
+        RGB(repeating:0.184*exp2f(Float(x-600)/100))
+    }
+    var r=Recipe()
+    r.develop.useOOTF=false
+    r.output.pipeline = .parametric
+    let base=try engine.develop(ramp,recipe:r)
+    for key in [\Develop.shadowEV,\Develop.midGrayEV,\Develop.highlightEV].enumerated() {
+        var adjusted=r
+        adjusted.develop[keyPath:key.element]=1
+        let frame=try engine.develop(ramp,recipe:adjusted)
+        for (i,x) in [0,600,1200].enumerated() {
+            let gain=frame.hdrValue(x:x,y:0).y/base.hdrValue(x:x,y:0).y
+            try check(abs(gain-(i==key.offset ? 2:1))<0.003,"tone anchor gain")
+        }
+    }
+    for limit:Float in [-2,2] {
+        var adjusted=r
+        adjusted.develop.shadowEV=limit
+        adjusted.develop.midGrayEV = -limit
+        adjusted.develop.highlightEV=limit
+        let frame=try engine.develop(ramp,recipe:adjusted)
+        var last:Float=0
+        for x in 0...1200 {
+            let v=frame.hdrValue(x:x,y:2).y
+            try check(v.isFinite && v>=last,"reversal in tonal ramp")
+            last=v
+        }
+    }
+    // Equal offsets must match one global exposure on every path, including the
+    // texture kernels which receive either raw scene light or halated exposure.
+    let strip=try engine.target(width:256,height:48) { x,_ in
+        RGB(0.8,0.4,0.2)*exp2f(Float(x-128)/22)
+    }
+    for (film,halo,grain) in [(false,false,false),(true,false,false),(true,false,true),(true,true,true)] {
+        var manual=Recipe()
+        manual.develop.ev=1
+        manual.film.enabled=film
+        manual.film.texture.halation=halo
+        manual.film.texture.grain=grain
+        var adjusted=manual
+        adjusted.develop.ev=0
+        adjusted.develop.shadowEV=1
+        adjusted.develop.midGrayEV=1
+        adjusted.develop.highlightEV=1
+        let a=try engine.develop(strip,recipe:manual)
+        let b=try engine.develop(strip,recipe:adjusted)
+        for x in 0..<256 {
+            try check(a.hdrValue(x:x,y:22)==b.hdrValue(x:x,y:22),"tone exposure applied twice")
+        }
+    }
+    print("Tonal ranges · anchor gains, monotonicity and single application PASS")
+}
+
 func synthetic(_ engine:Renderer) throws {
     let input=try engine.target(width:1024,height:256) { x,y in
         let level=levels[x/128]
@@ -932,6 +987,7 @@ do {
     }
     try silverPush(engine)
     try texture(engine)
+    try tonalControls(engine)
     try synthetic(engine)
     try resizing(engine)
     let inputs=CommandLine.arguments.dropFirst()

@@ -138,6 +138,20 @@ enum Shaders {
         return float3(dot(e,float3(.72286,.12630,.15084)),dot(e,float3(.11923,.76418,.11659)),
                       dot(e,float3(.01427,.08213,.90359)));
     }
+    // Meter scene-linear BT.2020 after global EV. Interpolate the three
+    // offsets in stops, with half-stop rounded ends at gray and ±5 EV.
+    inline float3 adjustedScene(float3 raw, constant float4* p) {
+        float3 scene=raw*p[0].x;
+        float4 tones=p[14];
+        if(tones.w==0.f) return scene;
+        float y=dot(scene,float3(.26270021f,.67799807f,.05930172f));
+        float ev=log2(max(y,1e-10f)/.184f);
+        float t=min(abs(ev),5.f);
+        // Max slope 1/4.5 prevents reversals even at opposite ±2 EV limits.
+        float weight=(t<.5f ? t*t : (t>4.5f ? 4.5f-(5.f-t)*(5.f-t) : t-.25f))/4.5f;
+        float offset=mix(tones.y,ev<0.f ? tones.x:tones.z,weight);
+        return scene*exp2(offset);
+    }
     inline float3 sceneExposure(float3 rgb, constant float4* p, device const float3* sensor) {
         if (p[12].z!=0.f) {
             float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
@@ -240,7 +254,7 @@ enum Shaders {
                         device const float* highlights [[buffer(12)]], uint i [[thread_position_in_grid]]) {
         float3 raw=float3(input[i].rgb);
         if(p[13].w>0.f) raw=recoverLight(raw,i,p[13],highlights);
-        float3 scene=raw*p[0].x;
+        float3 scene=adjustedScene(raw,p);
         bool outputPQ = p[0].y != 0 && p[10].x != 0 && p[10].z != 0;
         if (p[0].y != 0) {
             float3 d=p[12].x!=0 ? float3(dyes[i].rgb) : formDyes(sceneExposure(scene,p,sensor),p,curves);

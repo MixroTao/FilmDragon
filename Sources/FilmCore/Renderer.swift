@@ -186,6 +186,7 @@ public final class Renderer {
             }
             highlightParams = .init(Float(w),Float(columns),Float(step),scale)
         }
+        let tones=RGB(r.develop.shadowEV,r.develop.midGrayEV,r.develop.highlightEV)
         let params: [SIMD4<Float>] = [
             .init(exp2f(r.develop.ev + matchEV), film == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
             .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
@@ -197,7 +198,8 @@ public final class Renderer {
             .init(Emulsion.firstExposure,Emulsion.samplesPerDecade,Float(m?.neutralGains.count ?? 0),
                   r.develop.useOOTF ? ColorMath.sceneWhite:0),
             .init(spatial ? 1:0,fx.useHalation ? 1:0,film != nil && colorFilm == nil ? 1:0,0),
-            highlightParams
+            highlightParams,
+            .init(tones,tones == .zero ? 0:1)
         ]
         let source: MTLBuffer
         if spatial, let film {
