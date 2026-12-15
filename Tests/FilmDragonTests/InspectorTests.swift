@@ -54,6 +54,41 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(recipe,original)
     }
 
+    func testFilmMenuSpeedAndSelectionAcrossDividers() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        recipe.film.enabled=true
+        panel.display(recipe,nil)
+        panel.changed={ recipe=$0 }
+        func menu() throws -> Popup {
+            try XCTUnwrap(views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("Film stock") })
+        }
+        let items=try menu().itemArray
+        let choices=items.filter { !$0.isSeparatorItem }
+        XCTAssertEqual(choices.count,Stock.catalog.count)
+        XCTAssertTrue(choices.first?.title.contains("50D")==true)
+        XCTAssertTrue(choices.last?.title.hasPrefix("Silver Push")==true)
+        let speeds=choices.dropLast().compactMap { item in
+            item.title.split(separator:" ").compactMap { Int($0.drop(while: { $0=="C" }).prefix(while:\.isNumber)) }.first
+        }
+        XCTAssertEqual(speeds.count,Stock.catalog.count-1)
+        XCTAssertEqual(speeds,speeds.sorted())
+        XCTAssertEqual(try menu().selectedItem?.title.contains("250D"),true)
+        var previous:String?
+        for (i,item) in items.enumerated() where !item.isSeparatorItem {
+            let stock=try XCTUnwrap(Stock.catalog.first { item.title.hasPrefix($0.name+"   ·") })
+            let series=stock.id.split(separator:"_").prefix(2).joined(separator:"_")
+            if let previous { XCTAssertEqual(items[i-1].isSeparatorItem,previous != series) }
+            previous=series
+            let popup=try menu()
+            popup.selectItem(at:i)
+            XCTAssertTrue(popup.sendAction(popup.action,to:popup.target))
+            XCTAssertEqual(recipe.film.stockID,stock.id)
+            XCTAssertEqual(try menu().indexOfSelectedItem,i)
+        }
+    }
+
     func testFormatAndProSettings() async throws {
         _=NSApplication.shared
         let panel=Inspector()

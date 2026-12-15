@@ -141,18 +141,26 @@ final class Button: NSButton {
 
 final class Popup: NSPopUpButton {
     private let handler: (Int)->Void
-    init(_ titles:[String], selected:Int, action:@escaping (Int)->Void) {
+    init(_ titles:[String], selected:Int, separators:IndexSet=[], action:@escaping (Int)->Void) {
         handler=action
         super.init(frame:.zero,pullsDown:false)
         controlSize = .small
         font = .systemFont(ofSize:11.5)
-        addItems(withTitles:titles)
-        selectItem(at:selected)
+        // Keep callbacks indexed by choice, regardless of intervening menu dividers.
+        for (i,title) in titles.enumerated() {
+            if separators.contains(i) { menu?.addItem(.separator()) }
+            addItem(withTitle:title)
+            lastItem?.tag=i
+            if i==selected { select(lastItem) }
+        }
         target=self
         self.action=#selector(choose)
     }
     required init?(coder:NSCoder) { fatalError() }
-    @objc private func choose() { handler(indexOfSelectedItem) }
+    @objc private func choose() {
+        guard let item=selectedItem,!item.isSeparatorItem else { return }
+        handler(item.tag)
+    }
 }
 final class Switch: NSSwitch {
     private let handler: (Bool)->Void

@@ -143,11 +143,11 @@ final class Inspector: Surface {
         sheet.put(control,inset+span-35,y,34,22).autoresizingMask = .minXMargin
         y+=pro ? 23:28
     }
-    private func menu(_ name:String,_ titles:[String],_ selected:Int,tip:String?=nil,
+    private func menu(_ name:String,_ titles:[String],_ selected:Int,separators:IndexSet=[],tip:String?=nil,
                       _ action:@escaping(Inspector,Int)->Void) {
         let width:CGFloat = name.isEmpty ? 0:104
         if width>0 { sheet.put(label(name,bodySize),inset,y+5,width-2,18).toolTip=tip }
-        let popup=Popup(titles,selected:selected) { [weak self] i in if let self { action(self,i) } }
+        let popup=Popup(titles,selected:selected,separators:separators) { [weak self] i in if let self { action(self,i) } }
         popup.font = .systemFont(ofSize:bodySize)
         popup.setAccessibilityLabel(name.isEmpty ? L("Film stock"):name)
         popup.toolTip=tip
@@ -227,7 +227,7 @@ final class Inspector: Surface {
         control.setAccessibilityLabel(L("Film simulation"))
         sheet.put(control,inset+span-35,top+5,34,22).autoresizingMask = .minXMargin
         guard film.enabled else { return }
-        let films=Stock.catalog.sorted { a,b in a.negative==b.negative ? a.name<b.name : a.negative }
+        let films=Stock.bySpeed
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
         let i=films.firstIndex(where:{$0.id==film.stockID}) ?? 0
         let negative=films[i].negative
@@ -235,7 +235,8 @@ final class Inspector: Surface {
             let type=stock.monochrome ? L("High contrast B&W") : (stock.negative ? L("Negative"):L("Reversal"))
             return stock.name+"   ·   "+type
         }
-        menu("",titles,i) {
+        let boundaries=IndexSet(films.indices.dropFirst().filter { films[$0-1].series != films[$0].series })
+        menu("",titles,i,separators:boundaries) {
             $0.recipe.film.stockID=films[$1].id; $0.update(true)
         }
         if negative {
@@ -457,6 +458,26 @@ final class Inspector: Surface {
         viewport.contentView.scroll(to:.init(x:0,y:max(0,min(old,sheet.frame.height-viewport.contentSize.height))))
         viewport.reflectScrolledClipView(viewport.contentView)
     }
+}
+
+private extension Stock {
+    // Use nominal speed even for pushed Portra. Silver Push has no rated speed.
+    var speed:Int {
+        switch id {
+        case "kodak_vision3_50d": return 50
+        case "kodak_kodachrome_64": return 64
+        case "fujifilm_provia_100f", "fujifilm_velvia_100", "kodak_ektachrome_100", "kodak_ektar_100": return 100
+        case "kodak_portra_160": return 160
+        case "fujifilm_c200", "kodak_gold_200", "kodak_verita_200d", "kodak_vision3_200t": return 200
+        case "kodak_vision3_250d": return 250
+        case "fujifilm_pro_400h", "fujifilm_xtra_400", "kodak_portra_400", "kodak_ultramax_400": return 400
+        case "kodak_vision3_500t": return 500
+        case "kodak_portra_800", "kodak_portra_800_push1", "kodak_portra_800_push2": return 800
+        default: return .max
+        }
+    }
+    var series:String { id.split(separator:"_").prefix(2).joined(separator:"_") }
+    static let bySpeed=catalog.sorted { ($0.speed,$0.id)<($1.speed,$1.id) }
 }
 
 private extension FilmFormat {
