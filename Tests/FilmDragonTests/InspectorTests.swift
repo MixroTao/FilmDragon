@@ -54,7 +54,7 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(recipe,original)
     }
 
-    func testFilmMenuSpeedAndSelectionAcrossDividers() async throws {
+    func testFilmMenuGroupsSeriesByBrandAndSelectsAcrossDividers() async throws {
         _=NSApplication.shared
         let panel=Inspector()
         var recipe=Recipe()
@@ -64,28 +64,37 @@ final class InspectorTests: XCTestCase {
         func menu() throws -> Popup {
             try XCTUnwrap(views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("Film stock") })
         }
-        let items=try menu().itemArray
-        let choices=items.filter { !$0.isSeparatorItem }
-        XCTAssertEqual(choices.count,Stock.catalog.count)
-        XCTAssertTrue(choices.first?.title.contains("50D")==true)
-        XCTAssertTrue(choices.last?.title.hasPrefix("Silver Push")==true)
-        let speeds=choices.dropLast().compactMap { item in
-            item.title.split(separator:" ").compactMap { Int($0.drop(while: { $0=="C" }).prefix(while:\.isNumber)) }.first
-        }
-        XCTAssertEqual(speeds.count,Stock.catalog.count-1)
-        XCTAssertEqual(speeds,speeds.sorted())
+        // A nil entry is a native divider. No separators within a brand.
+        let expected:[String?]=[
+            "fujifilm_provia_100f","fujifilm_velvia_100","fujifilm_c200","fujifilm_pro_400h","fujifilm_xtra_400",
+            nil,
+            "kodak_vision3_50d","kodak_vision3_200t","kodak_vision3_250d","kodak_vision3_500t",
+            "kodak_kodachrome_64","kodak_ektachrome_100","kodak_ektar_100",
+            "kodak_portra_160","kodak_portra_400","kodak_portra_800","kodak_portra_800_push1","kodak_portra_800_push2",
+            "kodak_gold_200","kodak_verita_200d","kodak_ultramax_400",
+            nil,
+            Stock.silverPush.id
+        ]
+        XCTAssertEqual(expected.compactMap { $0 }.count,Stock.catalog.count)
         XCTAssertEqual(try menu().selectedItem?.title.contains("250D"),true)
-        var previous:String?
-        for (i,item) in items.enumerated() where !item.isSeparatorItem {
-            let stock=try XCTUnwrap(Stock.catalog.first { item.title.hasPrefix($0.name+"   ·") })
-            let series=stock.id.split(separator:"_").prefix(2).joined(separator:"_")
-            if let previous { XCTAssertEqual(items[i-1].isSeparatorItem,previous != series) }
-            previous=series
-            let popup=try menu()
-            popup.selectItem(at:i)
-            XCTAssertTrue(popup.sendAction(popup.action,to:popup.target))
-            XCTAssertEqual(recipe.film.stockID,stock.id)
-            XCTAssertEqual(try menu().indexOfSelectedItem,i)
+        for mode in [0,1] {
+            select(panel.modes,mode)
+            let items=try menu().itemArray
+            XCTAssertEqual(items.count,expected.count)
+            for (i,pair) in zip(items,expected).enumerated() {
+                let (item,id)=pair
+                guard let id else {
+                    XCTAssertTrue(item.isSeparatorItem)
+                    continue
+                }
+                let stock=try XCTUnwrap(Stock.catalog.first { $0.id==id })
+                XCTAssertTrue(item.title.hasPrefix(stock.name+"   ·"),item.title)
+                let popup=try menu()
+                popup.selectItem(at:i)
+                XCTAssertTrue(popup.sendAction(popup.action,to:popup.target))
+                XCTAssertEqual(recipe.film.stockID,id)
+                XCTAssertEqual(try menu().indexOfSelectedItem,i)
+            }
         }
     }
 

@@ -241,7 +241,7 @@ final class Inspector: Surface {
         control.setAccessibilityLabel(L("Film simulation"))
         sheet.put(control,inset+span-35,top+5,34,22).autoresizingMask = .minXMargin
         guard film.enabled || !pro else { return }
-        let films=Stock.bySpeed
+        let films=Stock.menuOrder
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
         let i=films.firstIndex(where:{$0.id==film.stockID}) ?? 0
         let negative=films[i].negative
@@ -249,7 +249,7 @@ final class Inspector: Surface {
             let type=stock.monochrome ? L("High contrast B&W") : (stock.negative ? L("Negative"):L("Reversal"))
             return stock.name+"   ·   "+type
         }
-        let boundaries=IndexSet(films.indices.dropFirst().filter { films[$0-1].series != films[$0].series })
+        let boundaries=IndexSet(films.indices.dropFirst().filter { films[$0-1].brand != films[$0].brand })
         menu("",titles,i,separators:boundaries,enabled:film.enabled) {
             $0.recipe.film.stockID=films[$1].id; $0.update(true)
         }
@@ -492,8 +492,20 @@ private extension Stock {
         default: return .max
         }
     }
+    var brand:String { String(id.prefix { $0 != "_" }) }
     var series:String { id.split(separator:"_").prefix(2).joined(separator:"_") }
-    static let bySpeed=catalog.sorted { ($0.speed,$0.id)<($1.speed,$1.id) }
+
+    static let menuOrder:[Stock] = {
+        let brands=["fujifilm","kodak"]
+        // Place each series at its lowest rated speed, then order the stocks within it.
+        let lowest=Dictionary(catalog.map { ($0.series,$0.speed) },uniquingKeysWith:min)
+        func key(_ stock:Stock) -> (Int,String,Int,String,Int,String) {
+            let brand=stock.brand, series=stock.series
+            return (brands.firstIndex(of:brand) ?? brands.count,brand,
+                    lowest[series] ?? stock.speed,series,stock.speed,stock.id)
+        }
+        return catalog.sorted { key($0)<key($1) }
+    }()
 }
 
 private extension FilmFormat {
