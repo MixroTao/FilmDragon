@@ -29,8 +29,8 @@ final class Studio:NSObject,NSWindowDelegate {
     let footerLine=Surface(color:Palette.line)
     let mark=NSImageView()
     let title=label("FilmDragon",13,Palette.text,.semibold)
-    let file=label("",12,Palette.text,.medium,align:.center)
-    let metadata=label("",10.5,Palette.dim,mono:true,align:.center)
+    let file=label("",12.5,.white,.bold)
+    let metadata=label("",11.5,Palette.dim,.regular,mono:true)
     let screen=label("",10.5,Palette.dim,.medium,mono:true)
     let detail=label("",10.5,Palette.dim,.regular,mono:true,align:.right)
     let count=label("",11,Palette.dim,.medium,mono:true)
@@ -163,20 +163,12 @@ final class Studio:NSObject,NSWindowDelegate {
     func arrange() {
         let w=root.bounds.width,h=root.bounds.height
         let left=w-Inspector.width
-        let top:CGFloat=44,bottom:CGFloat=46,strip:CGFloat=shots.isEmpty ? 0:68
+        let top=arrangeHeader(width:w,fullscreen:window.styleMask.contains(.fullScreen))
+        let bottom:CGFloat=46,strip:CGFloat=shots.isEmpty ? 0:68
         let readout:CGFloat=25
         func place(_ v:NSView,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ height:CGFloat) {
             v.frame=NSRect(x:x,y:y,width:width,height:height)
         }
-        place(header,0,0,w,top)
-        place(headerLine,0,top-1,w,1)
-        place(mark,86,9,25,25)
-        place(title,115,13,85,20)
-        place(mode,w-236,9,185,26)
-        place(logs,w-40,8,30,27)
-        let infoWidth=max(0,w-500)
-        place(file,250,4,infoWidth,18)
-        place(metadata,250,23,infoWidth,17)
         place(inspector,left,top,Inspector.width,h-top-bottom)
         place(rule,left,top,1,h-top-bottom)
         place(footer,0,h-bottom,w,bottom)
@@ -202,6 +194,35 @@ final class Studio:NSObject,NSWindowDelegate {
         place(reveal,w-248,10,30,26)
         place(exportButton,w-208,8,195,30)
     }
+    @discardableResult func arrangeHeader(width w:CGFloat,fullscreen:Bool) -> CGFloat {
+        // Window buttons belong to AppKit's title bar, outside the flipped content view.
+        let zoom=window.standardWindowButton(.zoomButton)
+        let buttons=zoom.map { root.convert($0.bounds,from:$0) } ?? .zero
+        let visible = !fullscreen && buttons.midY>0 && buttons.midY<24
+        let mid:CGFloat=visible ? buttons.midY:16
+        let h=max(30,ceil(mid*2))
+        let start:CGFloat=fullscreen ? 10:(visible ? buttons.maxX+15:86)
+        header.frame=NSRect(x:0,y:0,width:w,height:h)
+        headerLine.frame=NSRect(x:0,y:h-1,width:w,height:1)
+        func center(_ v:NSView,_ x:CGFloat,_ width:CGFloat,_ height:CGFloat) {
+            v.frame=NSRect(x:x,y:mid-height/2,width:width,height:height)
+        }
+        center(mark,start,23,23)
+        center(title,start+27,85,18)
+        center(mode,w-236,185,26)
+        center(logs,w-40,30,26)
+        // Keep both labels together and leave room for a long filename's extension.
+        let available=max(0,w-2*250)
+        let gap:CGFloat=metadata.stringValue.isEmpty ? 0:10
+        let info=min(ceil(metadata.intrinsicContentSize.width),available*0.52)
+        let name=min(ceil(file.intrinsicContentSize.width),max(0,available-info-gap))
+        let x=floor((w-name-gap-info)/2)
+        center(file,x,name,17)
+        center(metadata,x+name+gap,info,16)
+        return h
+    }
+    func windowDidEnterFullScreen(_ notification:Notification) { root.needsLayout=true }
+    func windowDidExitFullScreen(_ notification:Notification) { root.needsLayout=true }
     func refreshScreen() {
         let room=window.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1
         if let content=proofHeadroom {
@@ -333,7 +354,7 @@ final class Studio:NSObject,NSWindowDelegate {
         sync.isHidden=shots.count<2 || batch != nil
         file.stringValue=currentShot?.url.lastPathComponent ?? ""
         file.toolTip=currentShot?.url.path
-        metadata.stringValue=""
+        metadata.stringValue=currentShot?.info.map { $0.camera+"  ·  "+$0.dimensions } ?? ""
         detail.stringValue=""
         detail.toolTip=nil
         if currentShot != nil { preview() }
@@ -384,7 +405,8 @@ final class Studio:NSObject,NSWindowDelegate {
                     self.refreshScreen()
                     if shot.info==nil { shot.info=pic.info; self.inspector.display(self.recipe,pic.info) }
                     self.inspector.stats(pic.stats)
-                    self.metadata.stringValue=pic.info.camera+"    ·    "+pic.info.dimensions
+                    self.metadata.stringValue=pic.info.camera+"  ·  "+pic.info.dimensions
+                    self.root.needsLayout=true
                     let rawPath = r.develop.useOOTF ? "RAW · BT.2100 OOTF" : L("Linear RAW")
                     let route = r.film.enabled ? Stock.catalog.first { $0.id==r.film.stockID }?.name ?? "" : rawPath
                     let proofSize="    ·    \(pic.hdr.width) × \(pic.hdr.height)"
