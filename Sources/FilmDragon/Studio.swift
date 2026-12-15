@@ -143,7 +143,6 @@ final class Studio:NSObject,NSWindowDelegate {
         canvas.receive={ [weak self] urls in self?.add(urls) }
         filmstrip.selected={ [weak self] index,event in self?.select(index,event.modifierFlags) }
         inspector.changed={ [weak self] in self?.edit($0) }
-        inspector.showNotes={ [weak self] in self?.notes() }
         let d=UserDefaults.standard
         if let path=d.string(forKey:"outputFolder"),FileManager.default.fileExists(atPath:path) {
             folder=URL(fileURLWithPath:path,isDirectory:true)

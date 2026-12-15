@@ -11,7 +11,8 @@ let package = Package(
     targets: [
         .target(name: "FilmCore", resources: [.copy("Tables")]),
         .executableTarget(name: "FilmDragon", dependencies: ["FilmCore"]),
-        .executableTarget(name: "DragonCheck", dependencies: ["FilmCore"], path: "Checks")
+        .executableTarget(name: "DragonCheck", dependencies: ["FilmCore"], path: "Checks"),
+        .testTarget(name: "FilmDragonTests", dependencies: ["FilmDragon", "FilmCore"])
     ],
     swiftLanguageModes: [.v5]
 )

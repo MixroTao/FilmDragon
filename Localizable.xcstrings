@@ -3010,19 +3010,19 @@
         }
       }
     },
-    "Match camera preview  %+.2f EV": {
+    "Match preview exposure": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Match camera preview  %+.2f EV"
+            "value": "Match preview exposure"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "匹配相机预览  %+.2f EV"
+            "value": "匹配预览曝光"
           }
         }
       }

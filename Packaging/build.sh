@@ -66,7 +66,7 @@ else
     mkdir "$work/FilmDragon"
     rsync -a --exclude xcuserdata --exclude '*.xcuserstate' --exclude .DS_Store \
         .gitignore LICENSE README.md Package.swift Localizable.xcstrings \
-        Checks Docs FilmDragon.xcodeproj Packaging Sources "$work/FilmDragon/"
+        Checks Docs FilmDragon.xcodeproj Packaging Sources Tests "$work/FilmDragon/"
     ditto -c -k --norsrc --keepParent "$work/FilmDragon" "$sourceZip"
 fi
 unzip -tq "$sourceZip"
