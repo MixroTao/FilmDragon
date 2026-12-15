@@ -3689,6 +3689,23 @@
           }
         }
       }
+    },
+    "Reset SDR adaptation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset SDR adaptation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置 SDR 适应亮度"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

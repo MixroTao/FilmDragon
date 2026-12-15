@@ -156,15 +156,22 @@ final class Inspector: Surface {
     }
     private func num(_ name:String,_ value:Float,_ range:ClosedRange<Float>,_ digits:Int=0,_ by:Float=1,
                      unit:String="",log:Bool=false,open:Bool=false,axis:Numeric.Axis = .normal,
-                     tip:String?=nil,_ action:@escaping(Inspector,Float)->Void) {
-        let n=Numeric(width:span,name:name,value:value,range:range,digits:digits,step:by,log:log,openRange:open,
+                     tip:String?=nil,reset:(title:String,value:Float)?=nil,_ action:@escaping(Inspector,Float)->Void) {
+        let width=span-(reset == nil ? 0:32)
+        let n=Numeric(width:width,name:name,value:value,range:range,digits:digits,step:by,log:log,openRange:open,
                       unit:unit,axis:axis,large:!pro) { [weak self] v in
             guard let self else { return }
             action(self,v)
             self.update()
         }
         n.toolTip=tip
-        sheet.put(n,inset,y,span,23).autoresizingMask = .width
+        sheet.put(n,inset,y,width,23).autoresizingMask = .width
+        if let reset {
+            actionButton(reset.title,"arrow.counterclockwise",at:y-3) {
+                action($0,reset.value)
+                $0.update(true)
+            }
+        }
         y+=row
     }
 
@@ -374,7 +381,8 @@ final class Inspector: Surface {
         if o.pass == .one {
             if pro { baseControls(o) }
             if o.tone == .rcm {
-                num(L("SDR adaptation"),o.adaptation,0.01...30,2,0.01,unit:"nit") { $0.recipe.output.adaptation=$1 }
+                num(L("SDR adaptation"),o.adaptation,0.01...30,2,0.01,unit:"nit",
+                    reset:(L("Reset SDR adaptation"),Output().adaptation)) { $0.recipe.output.adaptation=$1 }
             }
         } else if pro {
             readout(L("SDR tone map"),"Reinhard · 203 nit")

@@ -126,6 +126,32 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(recipe.output.longEdge,3072)
     }
 
+    func testResetOnlySDRAdaptation() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var expected=Recipe()
+        expected.output.white=203
+        expected.output.longEdge=2048
+        expected.develop.shadowEV=0.7
+        expected.film.enabled=true
+        var recipe=expected
+        panel.changed={ recipe=$0 }
+        for mode in [0,1] {
+            select(panel.modes,mode)
+            recipe.output.adaptation=18.5
+            panel.display(recipe,nil)
+            let button=try XCTUnwrap(views(panel).compactMap { $0 as? Button }.first {
+                $0.accessibilityLabel()==L("Reset SDR adaptation")
+            })
+            XCTAssertTrue(button.sendAction(button.action,to:button.target))
+            XCTAssertEqual(recipe,expected)
+            let entry=try XCTUnwrap(views(panel).compactMap { $0 as? NSTextField }.first {
+                $0.accessibilityLabel()==L("SDR adaptation")
+            })
+            XCTAssertEqual(entry.stringValue,"9.00")
+        }
+    }
+
     func testAdaptationUsesAbsoluteLuminance() {
         let o=Output()
         XCTAssertEqual(o.adaptation,9)
