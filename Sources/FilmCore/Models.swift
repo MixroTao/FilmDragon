@@ -79,15 +79,15 @@ public enum Delivery: String, CaseIterable, Sendable {
 public struct Output: Hashable, Sendable {
     public var delivery = Delivery.ultraJPEG
     /// Maximum pixel dimension after orientation. nil keeps the source size.
-    public var longEdge: Int?
+    public var longEdge: Int? = 3072
     public var quality = 95
-    public var parallel = 2
+    public var parallel = 4
     public var pipeline = Pipeline.lut
     public var mapScale = 1
     public var gamma: Float = 1
     public var peak: Float = 1000
     public var white: Float = 120
-    public var tone = Tone.reinhard
+    public var tone = Tone.rcm
     public var adaptation: Float = 9
     public var gamut = Gamut.compress
     public var pass = Pass.one

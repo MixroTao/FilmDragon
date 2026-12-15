@@ -344,12 +344,12 @@ final class Studio:NSObject,NSWindowDelegate {
                 refreshOutputName()
             }
         } else { defaults=r; return }
-        var a=prior.output,b=r.output
-        func removeBatchOptions(_ o:inout Output) {
-            o.verbose=false; o.overwrite=false; o.parallel=2
-        }
-        removeBatchOptions(&a); removeBatchOptions(&b)
-        if prior.develop != r.develop || prior.film != r.film || a != b { preview(debounce:true) }
+        // Batch-only settings do not change the preview.
+        var previous=prior
+        previous.output.verbose=r.output.verbose
+        previous.output.overwrite=r.output.overwrite
+        previous.output.parallel=r.output.parallel
+        if previous != r { preview(debounce:true) }
     }
     func preview(debounce:Bool=false) {
         guard let shot=currentShot else { return }

@@ -114,6 +114,7 @@ func synthetic(_ engine:Renderer) throws {
         var r=Recipe()
         r.develop.useOOTF=false // isolate the encoder from scene rendering
         switch i {
+        case 0: r.output.tone = .reinhard
         case 1: r.output.forceRGB=true; r.output.gamma=1.35
         case 2: r.output.mono=true; r.output.tone = .rcm; r.output.mapScale=2
         case 3: r.output.grayBase=true; r.output.pipeline = .parametric
@@ -236,6 +237,7 @@ func filmBalance(_ engine:Renderer) throws {
     }
     var r=Recipe()
     r.film.enabled=true
+    r.output.longEdge=nil // Sample the original 432-pixel patches.
     r.output.delivery = .appleHEIC
     try check(r.film.neutralBalance,"gray balance defaults on")
     var worst:Float=0, textured:Float=0
@@ -436,7 +438,10 @@ func sharing(_ engine: Renderer) throws {
         print("Display · gain-map patch at 1, 1.2, 2, 3, 4.93, 8×",samples)
         try check(abs(samples[0]-sdr[704].y)<0.01 && abs(samples[4]-samples[5])<0.001,"base and maximum endpoints")
         try check(zip(samples.prefix(4),samples.dropFirst()).allSatisfy(<),"display headroom interpolation")
-        try check(abs(samples[2]-1.24)<0.06 && abs(samples[4]-2.22)<0.07,"gain map adaptation")
+        // Interpolate in log gain from the selected SDR base to the HDR master.
+        let weight=log2f(2)/log2f(encoded.fileHeadroom)
+        let expected=sdr[704].y*powf(frame.hdrValue(x:704,y:64).y/sdr[704].y,weight)
+        try check(abs(samples[2]-expected)<0.06 && abs(samples[4]-2.22)<0.07,"gain map adaptation")
         if format == .ultraJPEG && mono {
             guard let end=encoded.data.range(of:Data([0xff,0xd9,0xff,0xd8])) else { throw DragonError("Missing map") }
             let stripped=out.appendingPathComponent("SDR-only.jpg")
@@ -594,6 +599,7 @@ func linkedFormat(_ engine:Renderer,_ id:String,mtf:Bool) throws {
     r.film.enabled=true
     r.film.stockID=id
     r.film.texture.mtf=mtf
+    r.output.longEdge=nil // Measure grain and reflection at native resolution.
     var previous=(radius:Float.infinity,correlation:Float.infinity,rms:Float.infinity)
     for mm:Float in [16,35,70] {
         r.film.texture.formatMM=mm
@@ -700,7 +706,12 @@ func texture(_ engine:Renderer) throws {
 }
 func resizing(_ engine:Renderer) throws {
     var r=Recipe()
+    try check(r.output.longEdge==3072 && r.output.tone == .rcm && r.output.parallel==4,"export defaults")
+    try check(r.output.dimensions(width:6000,height:4000)==(3072,2048) &&
+              r.output.dimensions(width:4000,height:6000)==(2048,3072) &&
+              r.output.dimensions(width:1600,height:900)==(1600,900),"3K default sizing")
     r.develop.useOOTF=false
+    r.output.tone = .reinhard // The analytic resize reference below uses Reinhard.
     r.output.longEdge=0
     try check((try? r.output.validate()) == nil,"zero long edge")
     for (w,h,edge,ew,eh) in [(601,400,301,301,200),(400,601,301,200,301),
