@@ -1,12 +1,12 @@
-# 来自作者为数不多的手写的介绍部分：
+# 来自作者为数不多的全手写的介绍
 
-　　FilmDragon 是快捷地将相机 RAW 文件快速输出为不同协议的 HDR JPG/HEIC 的小软件，同时加入了 spectrafilm 胶片模拟功能。也是我作为一个上学从来没有好好听 coding 课的人第一次从一个 idea 到看起来工作得还不错，同步到 github 上的小软件。感谢龙的算法，感谢龙、糊和突突的指导，之前在 opus5.5 上挣扎了五六天做出来的色彩管线总是有问题，今天用 6.3Astra 一发入魂，只消耗了 20% 的 Pro100 周额度就蹬出来了。
+　　FilmDragon 是一步将相机 RAW 转换到不同协议的 HDR JPG/HEIC 的 GUI 小软件，同时加入了 spectrafilm 胶片模拟。也是我作为一个上学从来没好好听 coding 课的人第一次从一个 idea 到看起来工作得还不错，同步到 github 上的小软件。感谢龙的算法，感谢龙、糊和突突的 vibecoding 指导，之前在 opus5.5 上挣扎了五六天做的色彩管线总是有问题，今天用 6.3 Astra 一发入魂，只消耗了 20% 的 Pro100 周额度就蹬出来了。
 
 　　或许色彩管线里还是有处理不够高明的地方，或许还是有疏漏，请多多反馈。
 
 # FilmDragon
 
-把 macOS 能解码的相机 DNG 显影为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。界面采用 Swift 和 AppKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
+将相机 DNG 转换为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。界面采用 Swift 和 AppKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
 
 ## 许可
 
