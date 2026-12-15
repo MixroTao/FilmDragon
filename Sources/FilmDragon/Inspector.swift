@@ -9,6 +9,11 @@ final class Inspector: Surface {
     private let inset=Inspector.margin
     private var span:CGFloat { sheet.frame.width-2*inset }
     private let headerHeight:CGFloat=100
+    lazy var modes=NSSegmentedControl(labels:[L("Simple"),"Pro"],trackingMode:.selectOne,
+                                               target:self,action:#selector(changeInspectorMode))
+    private var pro:Bool { modes.selectedSegment==1 }
+    private var bodySize:CGFloat { pro ? 11.5:12.5 }
+    private var row:CGFloat { pro ? 26:30 }
     private let viewport=NSScrollView()
     private let sheet=Surface(color:Palette.panel)
     private let sizing=SizeOptions(width:Inspector.width-2*Inspector.margin)
@@ -16,6 +21,10 @@ final class Inspector: Surface {
     private let light=label("",10.5,Palette.dim,.medium,mono:true,align:.right)
     private var y:CGFloat=0
     private var jpegQuality=Output().quality
+    private var heicQuality=Output().quality
+    private(set) var proofAtExportSize=true
+    var proofChanged:()->Void = {}
+    var showNotes:()->Void = {}
     private var camera:CameraInfo?
     private var recipe=Recipe()
     var changed: (Recipe)->Void = { _ in }
@@ -29,6 +38,13 @@ final class Inspector: Surface {
         put(label(L("Histogram"),11.5,Palette.text,.semibold),inset,7,78,17)
         put(light,inset+78,8,span-78,17)
         put(scope,inset,28,span,64)
+        modes.selectedSegment=0
+        modes.segmentStyle = .rounded
+        modes.controlSize = .small
+        modes.font = .systemFont(ofSize:11.5,weight:.medium)
+        modes.selectedSegmentBezelColor=Palette.active
+        modes.setAccessibilityLabel(L("Inspector mode"))
+        for i in 0...1 { modes.setWidth(54,forSegment:i) }
         put(Surface(color:Palette.line),0,headerHeight-1,Self.width,1)
         viewport.drawsBackground=false
         viewport.hasVerticalScroller=true
@@ -38,9 +54,9 @@ final class Inspector: Surface {
         viewport.frame=NSRect(x:0,y:headerHeight,width:Self.width,height:1)
         viewport.documentView=sheet
         addSubview(viewport)
-        sizing.onChange={ [weak self] edge in
+        sizing.onChange={ [weak self] edge,resize in
             self?.recipe.output.longEdge=edge
-            self?.update()
+            self?.update(resize)
         }
         display(recipe,nil)
     }
@@ -48,6 +64,17 @@ final class Inspector: Surface {
     override func layout() {
         super.layout()
         viewport.frame=NSRect(x:0,y:headerHeight,width:bounds.width,height:max(0,bounds.height-headerHeight))
+    }
+
+    @objc private func changeInspectorMode() {
+        window?.makeFirstResponder(nil)
+        // Never leave a hidden overwrite option armed.
+        if !pro && recipe.output.overwrite {
+            recipe.output.overwrite=false
+            changed(recipe)
+        }
+        viewport.contentView.scroll(to:.zero)
+        rebuild()
     }
 
     func display(_ r:Recipe,_ info:CameraInfo?) {
@@ -80,8 +107,8 @@ final class Inspector: Surface {
         }
         let top=y
         sheet.put(label(number,10.5,Palette.accent,.semibold,mono:true),inset,y+9,21,16)
-        sheet.put(label(title,12.5,Palette.text,.semibold),inset+22,y+7,114,20)
-        y+=32
+        sheet.put(label(title,bodySize+1,Palette.text,.semibold),inset+22,y+7,134,20)
+        y+=pro ? 32:35
         return top
     }
     private func actionButton(_ title:String,_ icon:String,at top:CGFloat,
@@ -99,9 +126,9 @@ final class Inspector: Surface {
         sheet.put(field,inset,y,span,height).autoresizingMask = .width
         y+=height+3
     }
-    private func toggle(_ name:String,_ value:Bool,readout:String?=nil,
+    private func toggle(_ name:String,_ value:Bool,enabled:Bool=true,readout:String?=nil,
                         tip:String?=nil,_ action:@escaping(Inspector,Bool)->Void) {
-        let title=sheet.put(label(name,11.5,Palette.text),inset,y+3,span-(readout == nil ? 35:130),19)
+        let title=sheet.put(label(name,bodySize,enabled ? Palette.text:Palette.quiet),inset,y+3,span-(readout == nil ? 35:130),19)
         title.autoresizingMask = .width
         if let readout {
             let field=label(readout,11,Palette.dim,.medium,mono:true,align:.right)
@@ -109,33 +136,36 @@ final class Inspector: Surface {
         }
         let control=Switch(value) { [weak self] on in if let self { action(self,on) } }
         control.setAccessibilityLabel(name)
+        control.isEnabled=enabled
+        control.controlSize=pro ? .mini:.small
         title.toolTip=tip
         control.toolTip=tip
-        sheet.put(control,inset+span-33,y,30,21).autoresizingMask = .minXMargin
-        y+=23
+        sheet.put(control,inset+span-35,y,34,22).autoresizingMask = .minXMargin
+        y+=pro ? 23:28
     }
     private func menu(_ name:String,_ titles:[String],_ selected:Int,tip:String?=nil,
                       _ action:@escaping(Inspector,Int)->Void) {
         let width:CGFloat = name.isEmpty ? 0:104
-        if width>0 { sheet.put(label(name),inset,y+4,width-2,18).toolTip=tip }
+        if width>0 { sheet.put(label(name,bodySize),inset,y+5,width-2,18).toolTip=tip }
         let popup=Popup(titles,selected:selected) { [weak self] i in if let self { action(self,i) } }
+        popup.font = .systemFont(ofSize:bodySize)
         popup.setAccessibilityLabel(name.isEmpty ? L("Film stock"):name)
         popup.toolTip=tip
-        sheet.put(popup,inset+width-3,y,span-width+6,24).autoresizingMask = .width
-        y+=27
+        sheet.put(popup,inset+width-3,y,span-width+6,pro ? 24:27).autoresizingMask = .width
+        y+=row+1
     }
     private func num(_ name:String,_ value:Float,_ range:ClosedRange<Float>,_ digits:Int=0,_ by:Float=1,
                      unit:String="",log:Bool=false,open:Bool=false,axis:Numeric.Axis = .normal,
                      tip:String?=nil,_ action:@escaping(Inspector,Float)->Void) {
         let n=Numeric(width:span,name:name,value:value,range:range,digits:digits,step:by,log:log,openRange:open,
-                      unit:unit,axis:axis) { [weak self] v in
+                      unit:unit,axis:axis,large:!pro) { [weak self] v in
             guard let self else { return }
             action(self,v)
             self.update()
         }
         n.toolTip=tip
         sheet.put(n,inset,y,span,23).autoresizingMask = .width
-        y+=26
+        y+=row
     }
 
     private func rawControls() {
@@ -158,16 +188,24 @@ final class Inspector: Surface {
         num(L("Temperature"),d.temperature ?? camera?.temperature ?? 5500,2000...50000,0,10,
             unit:"K",log:true,axis:.temperature) { $0.recipe.develop.temperature=$1 }
         num(L("Tint"),d.tint ?? camera?.tint ?? 0,-150...150,1,0.5,axis:.tint) { $0.recipe.develop.tint=$1 }
+        guard pro else { return }
         if let camera {
-            // Core Image already applies the baseline. The sum is only a readout.
-            let enabled=d.useBaseline && d.matchPreview
-            let ev=camera.baseline+(camera.previewEV ?? 0)
-            toggle(L("Match preview exposure"),enabled,readout:enabled ? String(format:"%+.2f EV",ev):nil,
-                   tip:camera.previewEV == nil ? L("Camera preview unavailable"):nil) {
-                $0.recipe.develop.useBaseline=$1
-                $0.recipe.develop.matchPreview=$1
-                $0.update(true)
+            toggle(L("Camera baseline"),d.useBaseline,readout:String(format:"%+.2f EV",camera.baseline)) {
+                $0.recipe.develop.useBaseline=$1; $0.update()
             }
+            toggle(L("Match preview exposure"),d.matchPreview && camera.previewEV != nil,
+                   enabled:camera.previewEV != nil,readout:camera.previewEV.map { String(format:"%+.2f EV",$0) },
+                   tip:camera.previewEV == nil ? L("Camera preview unavailable"):nil) {
+                $0.recipe.develop.matchPreview=$1; $0.update()
+            }
+            toggle(L("Highlight recovery"),camera.recoverySupported && d.recoverHighlights,
+                   enabled:camera.recoverySupported,
+                   tip:camera.recoverySupported ? nil:L("Recovery control is unavailable for this decoder.")) {
+                $0.recipe.develop.recoverHighlights=$1; $0.update()
+            }
+        }
+        toggle(L("Display contrast · OOTF"),d.useOOTF && !recipe.film.enabled,enabled:!recipe.film.enabled) {
+            $0.recipe.develop.useOOTF=$1; $0.update()
         }
     }
 
@@ -175,8 +213,9 @@ final class Inspector: Surface {
         let top=section("02",L("Film simulation"))
         let film=recipe.film
         let control=Switch(film.enabled) { [weak self] on in self?.recipe.film.enabled=on; self?.update(true) }
+        control.controlSize=pro ? .mini:.small
         control.setAccessibilityLabel(L("Film simulation"))
-        sheet.put(control,inset+span-33,top+5,30,21).autoresizingMask = .minXMargin
+        sheet.put(control,inset+span-35,top+5,34,22).autoresizingMask = .minXMargin
         guard film.enabled else { return }
         let films=Stock.catalog.sorted { a,b in a.negative==b.negative ? a.name<b.name : a.negative }
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
@@ -190,13 +229,26 @@ final class Inspector: Surface {
             $0.recipe.film.stockID=films[$1].id; $0.update(true)
         }
         if negative {
-            let peaks=[500,1000,2000,4000]
-            menu(L("ACES peak"),peaks.map{"\($0) nit"},peaks.firstIndex(of:film.acesPeak) ?? 1) {
-                $0.recipe.film.acesPeak=peaks[$1]; $0.update()
+            if pro {
+                menu(L("ADX10 output"),["ACES 2 HDR",L("Linear BT.2020")],film.fullACES ? 0:1) {
+                    $0.recipe.film.fullACES=$1==0; $0.update(true)
+                }
+                toggle(L("Quantize ADX10 to 10 bits"),film.strictADX,tip:L("Code values above 1023 will clip.")) {
+                    $0.recipe.film.strictADX=$1; $0.update()
+                }
+                if film.fullACES {
+                    let peaks=[500,1000,2000,4000]
+                    menu(L("ACES peak"),peaks.map{"\($0) nit"},peaks.firstIndex(of:film.acesPeak) ?? 1) {
+                        $0.recipe.film.acesPeak=peaks[$1]; $0.update()
+                    }
+                }
             }
         } else {
             num(L("Light box"),film.lightboxNits,203...4000,unit:"nit",
                 tip:L("D50 transmission scan. No ADX10 or ACES output transform.")) { $0.recipe.film.lightboxNits=$1 }
+        }
+        if pro && !films[i].monochrome {
+            toggle(L("Balance neutral gray"),film.neutralBalance) { $0.recipe.film.neutralBalance=$1; $0.update() }
         }
         divider(5)
         textureControls()
@@ -204,20 +256,46 @@ final class Inspector: Surface {
 
     private func textureControls() {
         let t=recipe.film.texture
-        sheet.put(label(L("Film texture"),11,Palette.dim,.semibold),inset,y+3,90,18)
+        toggle(L("Film texture"),t.enabled) { $0.recipe.film.texture.enabled=$1; $0.update(true) }
+        guard t.enabled else { return }
+        if !pro {
+            let formats=FilmFormat.allCases
+            let preset=formats.firstIndex { $0.rawValue==t.formatMM }
+            // Keep a custom Pro width intact. It is a readout, not a sixth preset.
+            let names=formats.map { $0.title }
+            let popup=Popup(names,selected:preset ?? 0) { [weak self] i in
+                guard let self, formats.indices.contains(i) else { return }
+                self.recipe.film.texture.formatMM=formats[i].rawValue
+                self.update()
+            }
+            if preset==nil {
+                popup.addItem(withTitle:String(format:"%.2f mm",t.formatMM))
+                popup.selectItem(at:formats.count)
+                popup.lastItem?.isHidden=true
+            }
+            popup.font = .systemFont(ofSize:bodySize)
+            popup.setAccessibilityLabel(L("Format"))
+            sheet.put(label(L("Format"),bodySize),inset,y+5,102,18)
+            sheet.put(popup,inset+101,y,span-98,27).autoresizingMask = .width
+            y+=row+1
+            return
+        }
         let scale=label("",10.5,Palette.dim,.medium,mono:true,align:.right)
-        func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",35/mm) }
+        func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",36/mm) }
         updateScale(t.formatMM)
-        scale.toolTip=L("Film format · Long edge")
-        sheet.put(scale,inset+90,y+3,span-124,18).autoresizingMask = .width
+        sheet.put(label(L("Film texture settings"),11,Palette.dim,.semibold),inset,y+3,140,18)
+        sheet.put(scale,inset+140,y+3,span-174,18).autoresizingMask = .width
         actionButton(L("Reset film texture"),"arrow.counterclockwise",at:y-5) {
             $0.recipe.film.texture=FilmTexture()
             $0.update(true)
         }
         y+=24
-        num(L("Film format"),t.formatMM,8...120,unit:"mm",tip:L("Film format · Long edge")) {
+        num(L("Film format"),t.formatMM,FilmTexture.formatRange,2,0.01,unit:"mm",tip:L("Film format · Long edge")) {
             $0.recipe.film.texture.formatMM=$1
             updateScale($1)
+        }
+        toggle(L("Film MTF"),t.mtf,tip:L("Film MTF replaces emulsion scatter and follows the film format.")) {
+            $0.recipe.film.texture.mtf=$1; $0.update(true)
         }
         toggle(L("Halation"),t.halation,tip:L("Reflection")) {
             $0.recipe.film.texture.halation=$1; $0.update(true)
@@ -226,32 +304,44 @@ final class Inspector: Surface {
             num(L("Reflection"),t.halationStrength,0...10,2,0.05,unit:"×",tip:L("Reflection strength")) {
                 $0.recipe.film.texture.halationStrength=$1
             }
+            num(L("Reflection radius"),t.halationScale,0.1...4,2,0.05,unit:"×") {
+                $0.recipe.film.texture.halationScale=$1
+            }
+            if !t.mtf {
+                num(L("Emulsion scatter"),t.scatter,0...1,2,0.01) { $0.recipe.film.texture.scatter=$1 }
+            }
         }
         toggle(L("Film grain"),t.grain,tip:L("Smaller formats show more grain.")) {
             $0.recipe.film.texture.grain=$1; $0.update(true)
         }
         if t.grain {
             num(L("Grain strength"),t.grainStrength,0...3,2,0.05,unit:"×") { $0.recipe.film.texture.grainStrength=$1 }
+            num(L("Particle area"),t.grainArea,0.01...2,2,0.01,unit:"µm²",log:true) { $0.recipe.film.texture.grainArea=$1 }
         }
     }
 
     private func readout(_ name:String,_ value:String) {
-        sheet.put(label(name),inset,y+2,100,18)
-        sheet.put(label(value,11,Palette.dim),inset+104,y+2,span-104,18).autoresizingMask = .width
+        sheet.put(label(name,bodySize),inset,y+2,100,18)
+        sheet.put(label(value,bodySize-0.5,Palette.dim),inset+104,y+2,span-104,18).autoresizingMask = .width
         y+=23
     }
 
     private func outputControls() {
-        section("03",L("HDR export"))
+        let top=section("03",L("HDR export"))
+        if pro {
+            actionButton(L("Tone mapping details"),"info.circle",at:top) { $0.showNotes() }
+        }
         let o=recipe.output.resolved
         let native=o.delivery != .ultraJPEG
         let formats=Delivery.allCases
         menu(L("File format"),formats.map(\.rawValue),formats.firstIndex(of:o.delivery)!,
              tip:native ? L("Apple Adaptive HDR · Display P3"):
                           L("ISO 21496-1 + Adobe XMP · P3 D65 · γ 2.2")) { me,i in
-            if o.delivery != .appleHEIC { me.jpegQuality=o.quality }
+            let previous=me.recipe.output
+            if previous.delivery == .appleHEIC { me.heicQuality=previous.quality }
+            else { me.jpegQuality=previous.quality }
             me.recipe.output.delivery=formats[i]
-            me.recipe.output.quality=formats[i] == .appleHEIC ? Output().quality:me.jpegQuality
+            me.recipe.output.quality=formats[i] == .appleHEIC ? me.heicQuality:me.jpegQuality
             me.update(true)
         }
         if !native {
@@ -263,11 +353,39 @@ final class Inspector: Surface {
         } else {
             readout(L("Gain map"),L("Mono · Display P3"))
         }
-        sizing.show(o,camera)
-        sheet.put(sizing,inset,y,span,73).autoresizingMask = .width
-        y+=77
-        if o.delivery != .appleHEIC {
-            num(L("JPEG quality"),Float(o.quality),0...100) { $0.recipe.output.quality=Int($1) }
+        sizing.show(o,camera,large:!pro)
+        sheet.put(sizing,inset,y,span,sizing.height).autoresizingMask = .width
+        y+=sizing.height+5
+        if pro || o.delivery != .appleHEIC {
+            num(o.delivery == .appleHEIC ? L("HEIC quality"):L("JPEG quality"),Float(o.quality),0...100) {
+                $0.recipe.output.quality=Int($1)
+            }
+        }
+        if pro {
+            toggle(L("Preview at export resolution"),proofAtExportSize) {
+                $0.proofAtExportSize=$1; $0.proofChanged()
+            }
+            num(L("HDR peak"),o.peak,o.delivery.minimumPeak...10000,unit:"nit",log:true,
+                tip:L("HDR diffuse white · 203 nit")) { $0.recipe.output.peak=$1 }
+        }
+        if o.pass == .one {
+            if pro { baseControls(o) }
+            if o.tone == .rcm {
+                num(L("SDR adaptation"),o.adaptation,0.01...30,2,0.01,unit:"nit") { $0.recipe.output.adaptation=$1 }
+            }
+        } else if pro {
+            readout(L("SDR tone map"),"Reinhard · 203 nit")
+        }
+        if pro {
+            divider()
+            advancedControls(o,native:native)
+        }
+    }
+
+    private func baseControls(_ o:Output) {
+        let tones=Tone.allCases
+        menu(L("SDR tone map"),tones.map { L($0.rawValue) },tones.firstIndex(of:o.tone)!) {
+            $0.recipe.output.tone=tones[$1]; $0.update(true)
         }
         num(L("SDR white"),o.white,40...400,unit:"nit",open:true,tip:L("SDR tone map white")) {
             $0.recipe.output.white=$1
@@ -284,7 +402,35 @@ final class Inspector: Surface {
             button.autoresizingMask = i==0 ? [.width,.maxXMargin]:[.minXMargin,.width]
         }
         y+=26
-        num(L("RCM adaptation"),o.adaptation,0.01...30,2,0.01,unit:"nit") { $0.recipe.output.adaptation=$1 }
+    }
+
+    private func advancedControls(_ o:Output,native:Bool) {
+        if !native {
+            menu(L("Encoder path"),Pass.allCases.map(\.rawValue),o.pass == .one ? 0:1) { me,i in
+                me.recipe.output.pass=Pass.allCases[i]
+                if i==1 { me.recipe.output.grayBase=false }
+                me.update(true)
+            }
+        }
+        menu(L("Pipeline"),["LUT",L("Parametric")],o.pipeline == .lut ? 0:1) {
+            $0.recipe.output.pipeline=Pipeline.allCases[$1]; $0.update()
+        }
+        menu(L("P3 gamut"),[L("ACES 1.3 compress"),L("Clip")],o.gamut == .compress ? 0:1) {
+            $0.recipe.output.gamut=Gamut.allCases[$1]; $0.update()
+        }
+        if !native {
+            num(L("Gain map divisor"),Float(o.mapScale),1...128) { $0.recipe.output.mapScale=Int($1) }
+            num(L("Gain map gamma"),o.gamma,0.1...5,2,0.01,open:true) { $0.recipe.output.gamma=$1 }
+            toggle(L("Force RGB metadata"),o.rgbMetadata,enabled:!o.mono && !o.grayBase) {
+                $0.recipe.output.forceRGB=$1; $0.update()
+            }
+            toggle(L("B&W SDR · Color HDR"),o.grayBase,enabled:!o.mono && o.pass == .one) {
+                $0.recipe.output.grayBase=$1; $0.update(true)
+            }
+        }
+        num(L("Parallel jobs"),Float(o.parallel),1...8) { $0.recipe.output.parallel=Int($1) }
+        toggle(L("Overwrite existing files"),o.overwrite) { $0.recipe.output.overwrite=$1; $0.update() }
+        toggle(L("Detailed timing log"),o.verbose) { $0.recipe.output.verbose=$1; $0.update() }
     }
 
     private func rebuild() {
@@ -302,6 +448,18 @@ final class Inspector: Surface {
     }
 }
 
+private extension FilmFormat {
+    var title:String {
+        switch self {
+        case .super8: return L("Super 8")
+        case .super16: return L("Super 16")
+        case .cinema35: return "35mm"
+        case .fullFrame: return "Full Frame"
+        case .imax: return "IMAX"
+        }
+    }
+}
+
 /// The preset and custom field can represent the same number. Keep the
 /// editing mode and the last typed value independent of the exported length.
 private final class SizeOptions: Surface {
@@ -312,20 +470,23 @@ private final class SizeOptions: Surface {
     private var camera:CameraInfo?
     private var lastCustom=2048
     private var customIndex:Int { presets.count+1 }
-    var onChange: (Int?)->Void = { _ in }
+    var onChange: (Int?,Bool)->Void = { _,_ in }
+    private let title=label(L("Photo size"))
+    private var custom:Bool { choices.selectedSegment==customIndex }
+    var height:CGFloat { custom ? 74:46 }
     private lazy var edge=Numeric(width:span,name:L("Long edge"),value:2048,range:256...8192,
                                   log:true,unit:"px",typedRange:1...65535) { [weak self] v in
         guard let self, self.choices.selectedSegment==self.customIndex else { return }
         self.lastCustom=Int(v)
         self.refresh(Int(v))
-        self.onChange(Int(v))
+        self.onChange(Int(v),false)
     }
 
     init(width:CGFloat) {
         span=width
         super.init()
         frame.size=NSSize(width:width,height:73)
-        put(label(L("Photo size")),0,2,92,18)
+        put(title,0,2,92,18)
         put(dimensions,93,2,width-93,18).autoresizingMask = .width
         dimensions.toolTip=L("Keep aspect ratio · Never enlarge")
         choices.trackingMode = .selectOne
@@ -333,22 +494,24 @@ private final class SizeOptions: Surface {
         choices.segmentStyle = .rounded
         choices.selectedSegmentBezelColor=Palette.active
         choices.font = .monospacedDigitSystemFont(ofSize:11,weight:.medium)
-        let names=[L("Original")]+presets.map(String.init)+[L("Custom")]
+        let names=[L("Original"),"2K","3K","4K",L("Custom")]
         choices.segmentCount=names.count
         for (i,name) in names.enumerated() {
             choices.setLabel(name,forSegment:i)
-            let description = i==0 ? L("Original size") : i==customIndex ? L("Custom long edge") : L("Long edge")+" · "+name+" px"
+            let description = i==0 ? L("Original size") : i==customIndex ? L("Custom long edge") : L("Long edge")+" · "+String(presets[i-1])+" px"
             choices.setToolTip(description,forSegment:i)
         }
         choices.setAccessibilityLabel(L("Photo size"))
         choices.target=self
         choices.action=#selector(chooseSize)
         put(choices,-2,21,width+4,24).autoresizingMask = .width
-        put(edge,0,49,width,23).autoresizingMask = .width
+
     }
     required init?(coder:NSCoder) { fatalError() }
 
-    func show(_ output:Output, _ info:CameraInfo?) {
+    func show(_ output:Output, _ info:CameraInfo?,large:Bool) {
+        choices.font = .monospacedDigitSystemFont(ofSize:large ? 12:11,weight:.medium)
+        title.font = .systemFont(ofSize:large ? 12.5:11.5)
         camera=info
         if let value=output.longEdge {
             if let index=presets.firstIndex(of:value),
@@ -367,14 +530,22 @@ private final class SizeOptions: Surface {
         guard i>=0 else { return }
         let chosen:Int? = i==0 ? nil:(i==customIndex ? lastCustom:presets[i-1])
         refresh(chosen)
-        onChange(chosen)
+        onChange(chosen,true)
     }
 
     private func refresh(_ value:Int?) {
-        edge.isEnabled=choices.selectedSegment==customIndex
+        guard custom else {
+            edge.removeFromSuperview()
+            refreshDimensions(value)
+            return
+        }
+        if edge.superview==nil { put(edge,0,49,span,23).autoresizingMask = .width }
         let original=camera.map { max($0.width,$0.height) }
         if let pixels=value ?? original { edge.set(Float(pixels)) }
         else { edge.showUnavailable() }
+        refreshDimensions(value)
+    }
+    private func refreshDimensions(_ value:Int?) {
         if let camera {
             var output=Output()
             output.longEdge=value

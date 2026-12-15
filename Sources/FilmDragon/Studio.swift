@@ -198,7 +198,7 @@ final class Studio:NSObject,NSWindowDelegate {
     }
     func configure() {
         for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
-        for v in [mark,title,caption,mode,logs] as [NSView] { header.addSubview(v) }
+        for v in [mark,title,caption,mode,inspector.modes,logs] as [NSView] { header.addSubview(v) }
         for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
         for v in [count,outputName,folderName,browse,clearFolder,exportButton,indicator,progress,reveal,sync] as [NSView] {
             footer.addSubview(v)
@@ -248,6 +248,8 @@ final class Studio:NSObject,NSWindowDelegate {
             self.refreshPicks()
         }
         inspector.changed={ [weak self] in self?.edit($0) }
+        inspector.proofChanged={ [weak self] in self?.preview() }
+        inspector.showNotes={ [weak self] in self?.notes() }
         let d=UserDefaults.standard
         if let path=d.string(forKey:"outputFolder"),FileManager.default.fileExists(atPath:path) {
             folder=URL(fileURLWithPath:path,isDirectory:true)
@@ -303,7 +305,8 @@ final class Studio:NSObject,NSWindowDelegate {
         center(mark,start,23,23)
         center(title,start+27,85,18)
         center(logs,w-40,30,26)
-        center(mode,w-236,185,26)
+        center(inspector.modes,logs.frame.minX-124,117,26)
+        center(mode,inspector.modes.frame.minX-192,185,26)
 
         let leading=title.frame.maxX+10, trailing=mode.frame.minX-12
         center(caption,leading,max(0,trailing-leading),h)
@@ -459,8 +462,14 @@ final class Studio:NSObject,NSWindowDelegate {
         reveal.isHidden=results.isEmpty
     }
     func edit(_ r:Recipe) {
-        let prior=recipe
+        var prior=recipe
         defaults.output=r.output
+        if prior.output.overwrite != r.output.overwrite { refreshOutputName() }
+        // Changes to the export queue have no effect on image data.
+        prior.output.overwrite=r.output.overwrite
+        prior.output.verbose=r.output.verbose
+        prior.output.parallel=r.output.parallel
+        guard prior != r else { return }
         if let shot=currentShot {
             shot.film=r.film; shot.develop=r.develop
             shot.result=nil
@@ -470,7 +479,7 @@ final class Studio:NSObject,NSWindowDelegate {
                 refreshOutputName()
             }
         } else { defaults=r; return }
-        if prior != r { preview(debounce:true) }
+        preview(debounce:true)
     }
     func preview(debounce:Bool=false) {
         guard let shot=currentShot else { return }
@@ -481,7 +490,7 @@ final class Studio:NSObject,NSWindowDelegate {
         let task=DispatchWorkItem { [weak self,weak shot] in
             guard let self,let shot,self.ticket==generation else { return }
             self.loading.startAnimation(nil)
-            self.worker.request(shot.url,recipe:r,engine:self.renderer) { [weak self,weak shot] reply in
+            self.worker.request(shot.url,recipe:r,engine:self.renderer,proof:self.inspector.proofAtExportSize) { [weak self,weak shot] reply in
                 guard let self,let shot,self.ticket==generation else { return }
                 self.loading.stopAnimation(nil)
                 switch reply {

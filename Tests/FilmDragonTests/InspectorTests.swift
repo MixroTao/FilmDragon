@@ -9,6 +9,19 @@ final class InspectorTests: XCTestCase {
         [view]+view.subviews.flatMap { views($0) }
     }
 
+    private func select(_ c:NSSegmentedControl,_ index:Int) {
+        c.selectedSegment=index
+        XCTAssertTrue(c.sendAction(c.action,to:c.target))
+    }
+    private func switches(_ inspector:Inspector,_ key:String) -> Switch? {
+        views(inspector).compactMap { $0 as? Switch }.first { $0.accessibilityLabel()==L(key) }
+    }
+    private func flip(_ inspector:Inspector,_ key:String) throws {
+        let c=try XCTUnwrap(switches(inspector,key))
+        c.state=c.state == .on ? .off:.on
+        XCTAssertTrue(c.sendAction(c.action,to:c.target))
+    }
+
     func testPreviewExposure() async throws {
         _=NSApplication.shared
         let inspector=Inspector()
@@ -17,22 +30,105 @@ final class InspectorTests: XCTestCase {
         var camera=CameraInfo(width:6000,height:4000,temperature:5500,tint:0,baseline:1.75,
                               previewEV:1.24,camera:"Test",recoverySupported:true)
         inspector.display(recipe,camera)
-        func flip(_ on:Bool) throws {
-            let control=try XCTUnwrap(views(inspector).compactMap { $0 as? Switch }
-                .first { $0.accessibilityLabel()==L("Match preview exposure") })
-            control.state=on ? .on:.off
-            XCTAssertTrue(control.sendAction(control.action,to:control.target))
-            XCTAssertEqual(recipe.develop.useBaseline,on)
-            XCTAssertEqual(recipe.develop.matchPreview,on)
-            XCTAssertTrue(recipe.develop.recoverHighlights)
-            XCTAssertEqual(recipe.develop.ev,0)
+        XCTAssertEqual(inspector.modes.selectedSegment,0)
+        XCTAssertNil(switches(inspector,"Match preview exposure"))
+        XCTAssertTrue(recipe.develop.useBaseline && recipe.develop.matchPreview && recipe.develop.recoverHighlights)
+        select(inspector.modes,1)
+        for ev in ["+1.75 EV","+1.24 EV"] {
+            XCTAssertTrue(views(inspector).contains { ($0 as? NSTextField)?.stringValue==ev })
         }
-        XCTAssertTrue(views(inspector).contains { ($0 as? NSTextField)?.stringValue=="+2.99 EV" })
-        try flip(false)
+        try flip(inspector,"Match preview exposure")
+        XCTAssertTrue(recipe.develop.useBaseline)
+        XCTAssertFalse(recipe.develop.matchPreview)
+        try flip(inspector,"Camera baseline")
+        XCTAssertFalse(recipe.develop.useBaseline)
+        try flip(inspector,"Highlight recovery")
+        try flip(inspector,"Display contrast · OOTF")
+        XCTAssertFalse(recipe.develop.recoverHighlights || recipe.develop.useOOTF)
+        XCTAssertEqual(recipe.develop.ev,0)
         camera.previewEV=nil
         inspector.display(recipe,camera)
-        try flip(true)
-        XCTAssertTrue(views(inspector).contains { ($0 as? NSTextField)?.stringValue=="+1.75 EV" })
+        XCTAssertEqual(switches(inspector,"Match preview exposure")?.isEnabled,false)
+        let original=recipe
+        select(inspector.modes,0)
+        XCTAssertEqual(recipe,original)
+    }
+
+    func testFormatAndProSettings() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        recipe.film.enabled=true
+        panel.display(recipe,nil)
+        panel.changed={ recipe=$0 }
+        func named(_ key:String) -> Bool {
+            views(panel).contains { $0.accessibilityLabel()==L(key) }
+        }
+        let format=try XCTUnwrap(views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("Format") })
+        XCTAssertEqual(format.numberOfItems,5)
+        XCTAssertEqual(format.indexOfSelectedItem,3)
+        for (i,value) in FilmFormat.allCases.enumerated() {
+            format.selectItem(at:i)
+            XCTAssertTrue(format.sendAction(format.action,to:format.target))
+            XCTAssertEqual(recipe.film.texture.formatMM,value.rawValue)
+        }
+        XCTAssertTrue(named("SDR adaptation"))
+        let keys=["Film MTF","Halation","Film grain","Reflection radius","Particle area","ADX10 output","ACES peak",
+                  "Quantize ADX10 to 10 bits","Balance neutral gray","SDR white","HDR peak","SDR tone map",
+                  "Pipeline","P3 gamut","Parallel jobs","Encoder path","Gain map divisor","Gain map gamma",
+                  "Overwrite existing files","Detailed timing log","Preview at export resolution"]
+        for k in keys { XCTAssertFalse(named(k),k) }
+        try flip(panel,"Film texture")
+        XCTAssertFalse(recipe.film.texture.enabled)
+        XCTAssertFalse(named("Format"))
+        try flip(panel,"Film texture")
+        let previous=recipe
+        select(panel.modes,1)
+        XCTAssertEqual(recipe,previous)
+        for k in keys { XCTAssertTrue(named(k),k) }
+        try flip(panel,"Film MTF")
+        XCTAssertTrue(named("Emulsion scatter"))
+        try flip(panel,"Film grain")
+        try flip(panel,"Overwrite existing files")
+        XCTAssertTrue(recipe.output.overwrite)
+        select(panel.modes,0)
+        XCTAssertFalse(recipe.output.overwrite)
+        XCTAssertFalse(recipe.film.texture.mtf || recipe.film.texture.grain)
+        XCTAssertEqual(recipe.film.texture.formatMM,70.41)
+    }
+
+    func testSizeUsesConditionalCustomSlider() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        panel.changed={ recipe=$0 }
+        let picker=try XCTUnwrap(views(panel).compactMap { $0 as? NSSegmentedControl }.first)
+        func hasEdge() -> Bool { views(panel).contains { $0.accessibilityLabel()==L("Long edge") } }
+        XCTAssertEqual((0...4).compactMap { picker.label(forSegment:$0) },[L("Original"),"2K","3K","4K",L("Custom")])
+        XCTAssertEqual(picker.selectedSegment,2)
+        XCTAssertFalse(hasEdge())
+        select(picker,4)
+        XCTAssertTrue(hasEdge())
+        let input=try XCTUnwrap(views(panel).compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel()==L("Long edge") })
+        input.stringValue="3072"
+        input.delegate?.controlTextDidEndEditing?(Notification(name:NSControl.textDidEndEditingNotification,object:input))
+        select(panel.modes,1)
+        XCTAssertTrue(hasEdge())
+        for (i,n) in ([nil,2048,3072,4096] as [Int?]).enumerated() {
+            select(picker,i)
+            XCTAssertFalse(hasEdge())
+            XCTAssertEqual(recipe.output.longEdge,n)
+        }
+        select(picker,4)
+        XCTAssertEqual(recipe.output.longEdge,3072)
+    }
+
+    func testAdaptationUsesAbsoluteLuminance() {
+        let o=Output()
+        XCTAssertEqual(o.adaptation,9)
+        XCTAssertEqual(o.white,120)
+        let value=BaseCurve(o).encoded(SIMD3<Float>(repeating:9/203)).x
+        XCTAssertEqual(powf(value,2.2)*o.white,9,accuracy:0.001)
     }
 
     func testControlsAndFormatDefaults() async throws {
@@ -64,7 +160,14 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(r.output.peak,1000)
         XCTAssertEqual(r.output.tone,.rcm)
         XCTAssertEqual(r.output.parallel,4)
+        inspector.modes.selectedSegment=1
+        XCTAssertTrue(inspector.modes.sendAction(inspector.modes.action,to:inspector.modes.target))
+        let quality=try XCTUnwrap(views(inspector).compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel()==L("HEIC quality") })
+        quality.stringValue="89"
+        quality.delegate?.controlTextDidEndEditing?(Notification(name:NSControl.textDidEndEditingNotification,object:quality))
         try select(.ultraJPEG)
         XCTAssertEqual(r.output.quality,73)
+        try select(.appleHEIC)
+        XCTAssertEqual(r.output.quality,89)
     }
 }

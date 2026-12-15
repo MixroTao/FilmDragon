@@ -119,7 +119,7 @@ final class Filmstrip:Surface {
 
 final class PreviewWorker {
     private let queue=OperationQueue()
-    private var source: (url:URL, settings:Develop, pixels:RawFrame)?
+    private var source: (url:URL, settings:Develop, maxEdge:Int?, pixels:RawFrame)?
     init() { queue.maxConcurrentOperationCount=1; queue.qualityOfService = .userInitiated }
     func purge() {
         queue.cancelAllOperations()
@@ -132,7 +132,7 @@ final class PreviewWorker {
         let info:CameraInfo
         let stats: (histogram:[Int],peak:Float,extended:Float)
     }
-    func request(_ url:URL, recipe r:Recipe, engine:Renderer, completion:@escaping(Result<Preview,Error>)->Void) {
+    func request(_ url:URL, recipe r:Recipe, engine:Renderer, proof:Bool=true, completion:@escaping(Result<Preview,Error>)->Void) {
         queue.cancelAllOperations()
         let work=BlockOperation()
         work.addExecutionBlock { [weak work,weak self] in
@@ -144,16 +144,19 @@ final class PreviewWorker {
                     raw.useOOTF=false
                     raw.matchPreview=false
                     let pixels:RawFrame
-                    if let last=self.source, last.url==url, last.settings==raw {
+                    let maxEdge:Int?=proof ? nil:2048
+                    if let last=self.source, last.url==url, last.settings==raw, last.maxEdge==maxEdge {
                         pixels=last.pixels
                     } else {
-                        // Start at full RAW resolution. Apply the export size after film processing.
-                        pixels=try engine.decode(url,develop:raw)
-                        self.source=(url,raw,pixels)
+                        // Only the optional fast preview reduces the RAW before film processing.
+                        pixels=try engine.decode(url,develop:raw,maxEdge:maxEdge)
+                        self.source=(url,raw,maxEdge,pixels)
                     }
                     guard let info=pixels.camera else { throw DragonError("Cannot read this image.") }
                     guard !work.isCancelled else { return }
-                    let image=try engine.develop(pixels,recipe:r)
+                    var previewRecipe=r
+                    if !proof { previewRecipe.output.longEdge=maxEdge }
+                    let image=try engine.develop(pixels,recipe:previewRecipe)
                     guard !work.isCancelled else { return }
                     // Proof the selected carrier and quality, not the fully
                     // expanded linear master. This also previews mono gain.
@@ -185,7 +188,7 @@ struct Job {
         self.folder=folder
         while true {
             let path=target.standardizedFileURL.path
-            if !FileManager.default.fileExists(atPath:path), reserved.insert(path.lowercased()).inserted { break }
+            if recipe.output.overwrite || !FileManager.default.fileExists(atPath:path), reserved.insert(path.lowercased()).inserted { break }
             version+=1
         }
     }
@@ -196,7 +199,7 @@ struct Job {
         var job=self
         while true {
             do {
-                try image.write(to:job.target,overwrite:false)
+                try image.write(to:job.target,overwrite:recipe.output.overwrite)
                 return job
             } catch CocoaError.fileWriteFileExists {
                 job.version+=1

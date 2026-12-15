@@ -29,5 +29,14 @@ final class ExportTests:XCTestCase {
         names.removeAll()
         let later=Job(b,folder:dir,output:recipe.output,reserved:&names)
         XCTAssertEqual(later.target.lastPathComponent,"Image_PQ_monogainmap_applehdr_V4.heic")
+        recipe.output.overwrite=true
+        names.removeAll()
+        let replace=Job(a,folder:dir,output:recipe.output,reserved:&names)
+        let other=Job(b,folder:dir,output:recipe.output,reserved:&names)
+        XCTAssertEqual(replace.target,first.target)
+        XCTAssertNotEqual(replace.target,other.target)
+        _=try replace.write(image)
+        XCTAssertEqual(try Data(contentsOf:first.target),image.data)
+        XCTAssertEqual(try Data(contentsOf:next.target),old)
     }
 }

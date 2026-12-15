@@ -22,11 +22,12 @@ final class HeaderTests:XCTestCase {
                 XCTAssertGreaterThan(studio.mark.frame.minX,button.maxX)
                 XCTAssertEqual(studio.mark.frame.midY,button.midY,accuracy:0.5)
             }
-            for item in [title,studio.title,studio.mode,studio.logs] as [NSView] {
+            for item in [title,studio.title,studio.mode,studio.inspector.modes,studio.logs] as [NSView] {
                 XCTAssertEqual(item.frame.midY,studio.mark.frame.midY,accuracy:0.5)
             }
             XCTAssertGreaterThan(title.frame.minX,studio.title.frame.maxX)
             XCTAssertLessThan(title.frame.maxX,studio.mode.frame.minX)
+            XCTAssertGreaterThan(studio.inspector.modes.frame.minX,studio.mode.frame.maxX)
             XCTAssertEqual(title.text.stringValue,"Sample.DNG    Camera  ·  6016 × 4012")
             XCTAssertTrue(title.bounds.contains(title.text.frame))
             XCTAssertEqual(title.text.lineBreakMode,.byClipping)

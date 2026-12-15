@@ -220,7 +220,7 @@ final class Numeric: Surface, NSTextFieldDelegate {
     }
     init(width:CGFloat,name:String,value:Float,range:ClosedRange<Float>,digits:Int=0,step:Float=1,
          log:Bool=false,openRange:Bool=false,unit:String="",typedRange:ClosedRange<Float>?=nil,
-         axis:Axis = .normal, labelWidth:CGFloat=104,
+         axis:Axis = .normal, labelWidth:CGFloat=104, large:Bool=false,
          action:@escaping (Float)->Void) {
         self.value=value
         self.range=range
@@ -232,12 +232,12 @@ final class Numeric: Surface, NSTextFieldDelegate {
         self.handler=action
         super.init()
         frame.size=NSSize(width:width,height:23)
-        if labelWidth>0 { put(label(name),0,3,labelWidth-1,18) }
+        if labelWidth>0 { put(label(name,large ? 12.5:11.5),0,3,labelWidth-1,18) }
         let box=Surface(color:Palette.field,radius:4)
-        let boxWidth:CGFloat=openRange ? 78:68
+        let boxWidth:CGFloat=openRange || large || unit=="mm" ? 78:68
         put(box,width-boxWidth,1,boxWidth,21).autoresizingMask = .minXMargin
         box.stroke(Palette.line)
-        entry.font = .monospacedDigitSystemFont(ofSize:11,weight:.medium)
+        entry.font = .monospacedDigitSystemFont(ofSize:large ? 12:11,weight:.medium)
         entry.isBezeled=false
         entry.drawsBackground=false
         entry.textColor=Palette.text
