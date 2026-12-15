@@ -73,7 +73,9 @@ final class HeaderTests:XCTestCase {
                 XCTAssertGreaterThan(studio.mark.frame.minX,button.maxX)
                 XCTAssertEqual(studio.mark.frame.midY,button.midY,accuracy:0.5)
             }
-            for item in [title,studio.title,studio.mode,studio.inspector.modes,studio.logs] as [NSView] {
+            XCTAssertEqual(studio.inspector.modes.frame.maxX,948)
+            XCTAssertFalse(studio.header.subviews.contains { $0.toolTip==L("Export log") })
+            for item in [title,studio.title,studio.mode,studio.inspector.modes] as [NSView] {
                 XCTAssertEqual(item.frame.midY,studio.mark.frame.midY,accuracy:0.5)
             }
             XCTAssertGreaterThan(title.frame.minX,studio.title.frame.maxX)

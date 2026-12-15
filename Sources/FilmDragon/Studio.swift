@@ -160,7 +160,6 @@ final class Studio:NSObject,NSWindowDelegate {
     lazy var exportButton=Button(L("Export"),"square.and.arrow.up",.primary) { [weak self] in self?.export() }
     lazy var zoomButton=Button("","plus.magnifyingglass",.plain) { [weak self] in self?.canvas.toggleZoom() }
     lazy var sync=Button(L("Apply to all"),"square.stack.3d.up",.plain) { [weak self] in self?.syncAll() }
-    lazy var logs=Button("","list.bullet.rectangle",.plain) { [weak self] in self?.showLog() }
     lazy var browse=Button("","folder",.raised) { [weak self] in self?.chooseFolder() }
     lazy var clearFolder=Button("","xmark.circle",.plain) { [weak self] in self?.folder=nil }
     lazy var reveal=Button("", "folder.badge.magnifyingglass",.plain) { [weak self] in self?.revealResults() }
@@ -226,7 +225,7 @@ final class Studio:NSObject,NSWindowDelegate {
     func configure() {
         root.studio=self
         for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
-        for v in [mark,title,caption,mode,inspector.modes,logs] as [NSView] { header.addSubview(v) }
+        for v in [mark,title,caption,mode,inspector.modes] as [NSView] { header.addSubview(v) }
         for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
         for v in [count,outputName,folderName,browse,clearFolder,exportButton,indicator,progress,reveal,sync] as [NSView] {
             footer.addSubview(v)
@@ -246,7 +245,6 @@ final class Studio:NSObject,NSWindowDelegate {
         folderName.lineBreakMode = .byTruncatingMiddle
         folderName.setAccessibilityLabel(L("Save to"))
         folderName.isSelectable=true
-        logs.toolTip=L("Export log")
         browse.toolTip=L("Choose output folder")
         reveal.toolTip=L("Show exports in Finder")
         clearFolder.toolTip=L("Next to original")
@@ -344,8 +342,7 @@ final class Studio:NSObject,NSWindowDelegate {
         }
         center(mark,start,23,23)
         center(title,start+27,85,18)
-        center(logs,w-40,30,26)
-        center(inspector.modes,logs.frame.minX-124,117,26)
+        center(inspector.modes,w-129,117,26)
         center(mode,inspector.modes.frame.minX-192,185,26)
 
         let leading=title.frame.maxX+10, trailing=mode.frame.minX-12
