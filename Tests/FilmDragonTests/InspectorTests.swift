@@ -103,7 +103,16 @@ final class InspectorTests: XCTestCase {
         }
         for enabled in [false,true,false] {
             if recipe.film.enabled != enabled { try flip(panel,"Film simulation") }
-            XCTAssertTrue(textureNote())
+            let labels=views(panel).compactMap { $0 as? NSTextField }
+            let heading=try XCTUnwrap(labels.first { $0.stringValue==L("Film texture") })
+            let note=try XCTUnwrap(labels.first { $0.stringValue==L("Grain, halation, MTF") })
+            XCTAssertEqual(heading.textColor,.white)
+            XCTAssertEqual(heading.alphaValue,1)
+            XCTAssertEqual(heading.font,NSFont.systemFont(ofSize:12.5,weight:.semibold))
+            XCTAssertEqual(note.textColor,Palette.dim)
+            XCTAssertGreaterThanOrEqual(heading.frame.width,heading.intrinsicContentSize.width)
+            XCTAssertLessThan(heading.frame.maxX,note.frame.minX)
+            XCTAssertEqual(switches(panel,"Film texture")?.controlSize,.small)
             XCTAssertEqual(switches(panel,"Film simulation")?.isEnabled,true)
             for key in ["Film stock","Film texture","Format","Light box"] {
                 let controls=views(panel).compactMap { $0 as? NSControl }.filter { $0.accessibilityLabel()==L(key) }

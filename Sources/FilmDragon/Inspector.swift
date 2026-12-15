@@ -131,6 +131,9 @@ final class Inspector: Surface {
         let title=sheet.put(label(name,bodySize,enabled ? Palette.text:Palette.quiet),inset,y+3,span-(readout == nil ? 35:130),19)
         title.autoresizingMask = .width
         if let detail {
+            // Keep the Basic texture heading prominent even when its switch is disabled.
+            title.textColor = .white
+            title.font = .systemFont(ofSize:bodySize,weight:.semibold)
             title.frame.size.width=ceil(title.intrinsicContentSize.width)+6
             let x=title.frame.width+4
             title.autoresizingMask = .maxXMargin
