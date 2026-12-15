@@ -161,6 +161,10 @@ final class Inspector: Surface {
             toggle(fmt("Camera baseline  %+.2f EV",camera.baseline),d.useBaseline) {
                 $0.recipe.develop.useBaseline=$1; $0.update()
             }
+            let match=camera.previewEV.map { fmt("Match camera preview  %+.2f EV",$0) } ?? L("Camera preview unavailable")
+            toggle(match,d.matchPreview && camera.previewEV != nil,camera.previewEV != nil) {
+                $0.recipe.develop.matchPreview=$1; $0.update()
+            }
             let supported=camera.recoverySupported
             toggle(L("Highlight recovery"),supported && d.recoverHighlights,supported,
                    tip:supported ? nil:L("Recovery control is unavailable for this decoder.")) {

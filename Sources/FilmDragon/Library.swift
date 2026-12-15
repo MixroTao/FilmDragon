@@ -98,7 +98,7 @@ final class Filmstrip:Surface {
 
 final class PreviewWorker {
     private let queue=OperationQueue()
-    private var source: (url:URL, settings:Develop, pixels:RawFrame, info:CameraInfo)?
+    private var source: (url:URL, settings:Develop, pixels:RawFrame)?
     init() { queue.maxConcurrentOperationCount=1; queue.qualityOfService = .userInitiated }
     func purge() {
         queue.cancelAllOperations()
@@ -121,16 +121,16 @@ final class PreviewWorker {
                     var raw=r.develop
                     raw.ev=0
                     raw.useOOTF=false
-                    let pixels:RawFrame, info:CameraInfo
+                    raw.matchPreview=false
+                    let pixels:RawFrame
                     if let last=self.source, last.url==url, last.settings==raw {
                         pixels=last.pixels
-                        info=last.info
                     } else {
                         // Start at full RAW resolution. Apply the export size after film processing.
                         pixels=try engine.decode(url,develop:raw)
-                        info=try Renderer.inspect(url)
-                        self.source=(url,raw,pixels,info)
+                        self.source=(url,raw,pixels)
                     }
+                    guard let info=pixels.camera else { throw DragonError("Cannot read this image.") }
                     guard !work.isCancelled else { return }
                     let image=try engine.develop(pixels,recipe:r)
                     guard !work.isCancelled else { return }

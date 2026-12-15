@@ -2925,6 +2925,40 @@
         }
       }
     },
+    "Match camera preview  %+.2f EV": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match camera preview  %+.2f EV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配相机预览  %+.2f EV"
+          }
+        }
+      }
+    },
+    "Camera preview unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera preview unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无可用相机预览"
+          }
+        }
+      }
+    },
     "Camera baseline  %+.2f EV": {
       "extractionState": "manual",
       "localizations": {

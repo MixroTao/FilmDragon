@@ -16,10 +16,16 @@
 
 ## 01　RAW 和相机增益
 
-- [Renderer.swift](../Sources/FilmCore/Renderer.swift) 直接请求 `CIRAWFilter` 输出。`boostAmount`、`boostShadowAmount`、`shadowBias`、`extendedDynamicRangeAmount` 设为 0。支持时把 `localToneMapAmount` 和 `contrastAmount` 也设为 0，关闭系统 RAW 色域映射。没有自动提亮、二次阴影提升、额外高光压缩或相机 JPEG 风格曲线。Apple 的去马赛克、校正与相机配置文件仍由系统实现，不能逐项审计其内部处理。
-- 保留相机基准曝光，可在 RAW 选项取消。手动曝光在解码后只乘一次 `2^EV`。色温和色调写入 RAW 解码器。默认保持拍摄值。高光恢复仅在系统和机型支持时可控，重建已饱和通道可能改变局部颜色。所有通道都已饱和时，无法还原缺失的纹理。
+- [Renderer.swift](../Sources/FilmCore/Renderer.swift) 直接请求 `CIRAWFilter` 输出。`boostAmount`、`boostShadowAmount`、`shadowBias`、`extendedDynamicRangeAmount` 设为 0。支持时把 `localToneMapAmount` 和 `contrastAmount` 也设为 0，关闭系统 RAW 色域映射。没有二次阴影提升、额外高光压缩或相机 JPEG 风格曲线。Apple 的去马赛克、校正与相机配置文件仍由系统实现，不能逐项审计其内部处理。
+- 保留系统解码器的相机基准曝光，可在 RAW 选项取消。它可能与 DNG 的 BaselineExposure 标签略有差异，程序不会再叠加该标签或拍摄时的曝光补偿。色温和色调写入 RAW 解码器。默认保持拍摄值。高光恢复仅在系统和机型支持时可控，重建已饱和通道可能改变局部颜色。所有通道都已饱和时，无法还原缺失的纹理。
 - Core Image 以扩展线性 BT.2020 运算，浮点输出关闭钳位。`extendedDynamicRangeAmount = 0` 关闭 RAW 的额外增强，浮点像素仍允许超过 1。[Apple 的 HDR 图像说明](https://developer.apple.com/videos/play/wwdc2023/10181/) 可用于理解扩展亮度、显示余量和处理空间。
 - 约定线性 1.0 对应 HDR 参考白 203 nit。它为相对亮度提供统一标尺，无法由一张 RAW 原片反推出拍摄现场的绝对亮度。
+
+### 匹配相机预览
+
+默认读取原片内嵌预览，在相同位置比较预览与按拍摄白平衡、系统基准曝光解码的缩小 RAW。两者都转换到线性 BT.2020。排除深暗、过亮和强彩色样本后，用参考 OOTF 的反函数从预览亮度估计场景曝光，取各位置曝光差的中位数，限于 ±2 EV。无内嵌预览、宽高比不符、有效样本不足 1% 或曝光差四分位距达到 1 EV 时不补偿。测光只生成一个数值，不将预览的色彩、曲线或像素写入主图。
+
+匹配值与手动曝光合并，在线性场景中只乘一次 `2^(匹配 EV + 手动 EV)`。匹配开关和相机基准开关相互独立。换胶片、改白平衡、切换导出尺寸都不会重新决定目标亮度。开启胶片时沿用相同的曝光起点，保留胶片本身的明暗差异。
 
 ### 无胶片的显示反差
 

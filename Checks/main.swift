@@ -533,11 +533,29 @@ func camera(_ engine:Renderer,_ url:URL,into directory:URL) throws {
     print("Camera RAW",info)
     var r=Recipe()
     try autoreleasepool {
-        let first=try engine.render(url,recipe:r,maxEdge:1024)
+        let pixels=try engine.decode(url,develop:r.develop,maxEdge:1024)
+        let first=try engine.develop(pixels,recipe:r)
+        try check(r.develop.matchPreview,"default preview match")
+        try check(pixels.camera?.baseline==info.baseline,"camera baseline changed during metering")
+        // The automatic correction must be exactly one ordinary scene EV adjustment.
+        var manual=r
+        manual.develop.matchPreview=false
+        let correction=pixels.camera?.previewEV ?? 0
+        print("Preview match EV",pixels.camera?.previewEV as Any)
+        try check((-2...2).contains(correction),"preview EV range")
+        manual.develop.ev=correction
+        let same=try engine.develop(pixels,recipe:manual)
+        for y in stride(from:0,to:first.height,by:32) {
+            for x in stride(from:0,to:first.width,by:32) {
+                try check(first.hdrValue(x:x,y:y)==same.hdrValue(x:x,y:y),"preview EV applied twice")
+            }
+        }
         var warm=r
         warm.develop.temperature=info.temperature<5500 ? 7200:3700
         warm.develop.tint=info.tint+12
-        let second=try engine.render(url,recipe:warm,maxEdge:1024)
+        let warmRaw=try engine.decode(url,develop:warm.develop,maxEdge:1024)
+        try check(warmRaw.camera?.previewEV==pixels.camera?.previewEV,"white balance changed exposure")
+        let second=try engine.develop(warmRaw,recipe:warm)
         var delta:Float=0
         for y in stride(from:0,to:first.height,by:32) {
             for x in stride(from:0,to:first.width,by:32) {

@@ -15,6 +15,7 @@ public struct Develop: Equatable, Sendable {
     public var tint: Float?
     public var recoverHighlights = true
     public var useBaseline = true
+    public var matchPreview = true
     public init() {}
 }
 
@@ -173,6 +174,7 @@ public struct CameraInfo: Sendable {
     public let temperature: Float
     public let tint: Float
     public let baseline: Float
+    public internal(set) var previewEV: Float?
     public let camera: String
     public let recoverySupported: Bool
     public var dimensions: String { "\(width) × \(height)" }

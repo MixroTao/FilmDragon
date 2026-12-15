@@ -25,7 +25,9 @@ public enum CameraRAW {
 public final class RawFrame {
     public let width, height: Int
     let linear: MTLBuffer
-    init(width: Int, height: Int, linear: MTLBuffer) {
+    public let camera: CameraInfo?
+    init(width: Int, height: Int, linear: MTLBuffer, camera: CameraInfo? = nil) {
+        self.camera=camera
         self.width=width
         self.height=height
         self.linear=linear
@@ -74,6 +76,7 @@ public final class Frame {
 public final class Renderer {
     let gpu: GPU
     private let tables = Tables()
+    private let meter = PreviewMeter()
     public var deviceName: String { gpu.device.name }
     public init() throws { gpu = try GPU() }
 
@@ -85,7 +88,10 @@ public final class Renderer {
     }
 
     public static func inspect(_ url: URL) throws -> CameraInfo {
-        let raw = try filter(url)
+        try metadata(filter(url),url)
+    }
+
+    private static func metadata(_ raw: CIRAWFilter, _ url: URL) -> CameraInfo {
         let swap = raw.orientation.rawValue >= 5
         let size = raw.nativeSize
         let tiff = raw.properties[kCGImagePropertyTIFFDictionary as String] as? [String:Any]
@@ -101,14 +107,8 @@ public final class Renderer {
 
     public func decode(_ url: URL, develop d: Develop, maxEdge: Int? = nil) throws -> RawFrame {
         let raw = try Self.filter(url)
-        if let maxEdge {
-            let size = raw.nativeSize
-            raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
-        }
-        // User EV is applied exactly once after demosaicing. The camera baseline
-        // remains the system value unless the user explicitly switches it off.
+        var camera=Self.metadata(raw,url)
         raw.exposure=0
-        if !d.useBaseline { raw.baselineExposure=0 }
         raw.boostAmount=0
         raw.boostShadowAmount=0
         raw.shadowBias=0
@@ -116,6 +116,13 @@ public final class Renderer {
         raw.extendedDynamicRangeAmount=0
         if raw.isLocalToneMapSupported { raw.localToneMapAmount=0 }
         if raw.isContrastSupported { raw.contrastAmount=0 }
+        // Meter the original as-shot rendering, independent of edits and output size.
+        camera.previewEV=meter.estimate(url,raw:raw,context:gpu.context)
+        if let maxEdge {
+            let size = raw.nativeSize
+            raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
+        }
+        if !d.useBaseline { raw.baselineExposure=0 }
         if #available(macOS 26.0, *), raw.isHighlightRecoverySupported {
             raw.isHighlightRecoveryEnabled=d.recoverHighlights
         }
@@ -135,7 +142,7 @@ public final class Renderer {
         _ = try task.waitUntilCompleted()
         let center=result.contents().assumingMemoryBound(to:HalfPixel.self)[(h/2)*w+w/2]
         guard center.w > 0, HalfBits.read(center.x).isFinite else { throw DragonError("The RAW decoder returned an empty frame. Check Metal and camera support.") }
-        return RawFrame(width:w,height:h,linear:result)
+        return RawFrame(width:w,height:h,linear:result,camera:camera)
     }
 
     public func develop(_ input: RawFrame, recipe: Recipe) throws -> Frame {
@@ -153,8 +160,9 @@ public final class Renderer {
         let camera=(m?.camera ?? matrix_identity_float3x3).transpose
         let inhibition=m?.inhibitor ?? matrix_identity_float3x3
         let algorithm: Float = c.type == .reinhard ? 0 : (c.type == .clip ? 1 : 2)
+        let matchEV = r.develop.matchPreview ? (input.camera?.previewEV ?? 0) : 0
         let params: [SIMD4<Float>] = [
-            .init(exp2f(r.develop.ev), m == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
+            .init(exp2f(r.develop.ev + matchEV), m == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
             .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
             .init(c.white,c.c2,c.c3,algorithm),
             .init(o.pipeline == .lut ? 1:0, o.gamut == .compress ? 1:0, c.gray ? 1:0, c.mono ? 1:0),
@@ -232,5 +240,66 @@ public final class Renderer {
             for x in 0..<width { p[y*width+x] = sample(x,y).half }
         }
         return RawFrame(width:width,height:height,linear:pixels)
+    }
+}
+
+/// Compare corresponding midtones against the embedded, display-referred
+/// preview. Only the median stop difference leaves this measurement pass.
+private final class PreviewMeter {
+    private let cache=NSCache<NSString,NSNumber>()
+    init() { cache.countLimit=256 }
+
+    func estimate(_ url:URL, raw:CIRAWFilter, context:CIContext) -> Float? {
+        let stamp=try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
+        let key="\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
+        if let value=cache.object(forKey:key)?.floatValue { return value.isFinite ? value:nil }
+        let ev=measure(url,raw:raw,context:context)
+        cache.setObject(NSNumber(value:ev ?? Float.nan),forKey:key)
+        return ev
+    }
+
+    private func measure(_ url:URL, raw:CIRAWFilter, context:CIContext) -> Float? {
+        // Never synthesize a reference from the RAW when the camera supplied none.
+        let options:[CFString:Any]=[kCGImageSourceThumbnailMaxPixelSize:512,
+            kCGImageSourceCreateThumbnailWithTransform:true,
+            kCGImageSourceCreateThumbnailFromImageIfAbsent:false]
+        guard let source=CameraRAW.source(for:url),
+              let thumb=CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary),
+              min(thumb.width,thumb.height)>=96 else { return nil }
+        let original=raw.scaleFactor
+        defer { raw.scaleFactor=original }
+        raw.scaleFactor=min(1,512/Float(max(raw.nativeSize.width,raw.nativeSize.height)))
+        guard let scene=raw.outputImage else { return nil }
+        let preview=CIImage(cgImage:thumb,options:[.toneMapHDRtoSDR:false])
+        let aspect=scene.extent.width/scene.extent.height
+        guard aspect.isFinite, abs(aspect*CGFloat(thumb.height)/CGFloat(thumb.width)-1)<0.025 else { return nil }
+        let width=128, height=96
+        func samples(_ image:CIImage) -> [SIMD4<Float>] {
+            let r=image.extent
+            let local=image.transformed(by:.init(translationX:-r.minX,y:-r.minY))
+            let reduced=local.transformed(by:.init(scaleX:CGFloat(width)/r.width,y:CGFloat(height)/r.height),
+                                          highQualityDownsample:true)
+            var pixels=[SIMD4<Float>](repeating:.zero,count:width*height)
+            context.render(reduced,toBitmap:&pixels,rowBytes:width*16,
+                           bounds:CGRect(x:0,y:0,width:width,height:height),format:.RGBAf,colorSpace:GPU.space)
+            return pixels
+        }
+        let luma=SIMD4<Float>(0.26270021,0.67799807,0.05930172,0)
+        var stops=[Float]()
+        for (a,b) in zip(samples(scene),samples(preview)) {
+            let linear=dot(a,luma), display=dot(b,luma)
+            // Reject deep noise, clipped JPEG channels and strongly colored lights.
+            guard linear>0.002, linear.isFinite, display>0.025, display<0.65,
+                  max(b.x,b.y,b.z)<0.94, min(b.x,b.y,b.z)>display*0.2 else { continue }
+            // Invert the non-linear branch of the reference OOTF for metering only.
+            let code=powf(display*referenceWhite/100,1/2.4)
+            let target=powf((code+0.099)/1.099,1/0.45)/(59.5208*ColorMath.sceneWhite)
+            stops.append(log2f(target/linear))
+        }
+        guard stops.count>=width*height/100 else { return nil }
+        stops.sort()
+        let n=stops.count
+        guard stops[n*3/4]-stops[n/4]<1 else { return nil }
+        return min(2,max(-2,stops[n/2]))
     }
 }
