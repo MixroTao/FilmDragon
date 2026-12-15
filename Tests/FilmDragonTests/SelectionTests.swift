@@ -51,5 +51,54 @@ final class SelectionTests:XCTestCase {
         XCTAssertEqual(studio.exportButton.title,fmt("Export selected (%d)",1))
     }
 
+    func testCopyActiveGradeAndPasteIntoSelection() async throws {
+        _=NSApplication.shared
+        let studio=Studio(engine:try Renderer())
+        defer {
+            studio.pending?.cancel()
+            studio.screenTimer?.invalidate()
+            studio.window.close()
+        }
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        studio.shots=["A.dng","B.nef","C.cr3","D.arw"].map {
+            Shot(dir.appendingPathComponent($0),studio.defaults)
+        }
+        let a=studio.shots[0]
+        a.develop.temperature=4290
+        a.develop.tint = -16
+        a.develop.ev=1.2
+        a.develop.highlightEV = -1.65
+        a.develop.midGrayEV=0.35
+        a.develop.shadowEV=1.1
+        a.develop.matchPreview=false
+        a.film.enabled=true
+        a.film.stockID="kodak_vision3_50d"
+        a.film.texture.grainStrength=1.25
+        a.film.texture.formatMM=12.42
+        a.film.neutralBalance=false
+        let source=a.recipe(studio.defaults.output)
+        studio.select(0,[])
+        XCTAssertFalse(studio.canPasteGrade)
+        XCTAssertTrue(studio.canvas.tryToPerform(NSSelectorFromString("copy:"),with:nil))
+        a.develop.ev=0
+        a.film.enabled=false
+        studio.defaults.output.longEdge=2048
+        studio.select(1,[])
+        studio.select(3,.command)
+        XCTAssertTrue(studio.canPasteGrade)
+        XCTAssertTrue(studio.canvas.tryToPerform(NSSelectorFromString("paste:"),with:nil))
+        for i in [1,3] {
+            XCTAssertEqual(studio.shots[i].develop,source.develop)
+            XCTAssertEqual(studio.shots[i].film,source.film)
+        }
+        XCTAssertEqual(studio.shots[2].develop,Develop())
+        XCTAssertFalse(studio.shots[2].film.enabled)
+        XCTAssertFalse(a.film.enabled)
+        XCTAssertEqual(studio.recipe.output.longEdge,2048)
+        XCTAssertEqual(studio.selection,[1,3])
+        XCTAssertEqual(studio.exportJobs().count,2)
+        XCTAssertTrue(studio.outputName.stringValue.contains("Vision3-50D"))
+    }
+
     private func views(_ v:NSView) -> [NSView] { [v]+v.subviews.flatMap { views($0) } }
 }

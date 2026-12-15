@@ -3672,6 +3672,23 @@
           }
         }
       }
+    },
+    "Adjustments copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjustments copied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制调色设置"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

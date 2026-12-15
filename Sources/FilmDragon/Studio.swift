@@ -104,10 +104,20 @@ final class PhotoTitle:Surface {
     }
 }
 
-final class Workspace:Surface {
+final class Workspace:Surface,NSUserInterfaceValidations {
     var arrange:()->Void={}
     var selectPhotos:()->Void={}
     override func selectAll(_ sender:Any?) { selectPhotos() }
+    // Standard Edit menu actions reach this view only after a field editor has
+    // had the opportunity to handle text copy and paste.
+    weak var studio:Studio?
+    @objc func copy(_ sender:Any?) { studio?.copyGrade() }
+    @objc func paste(_ sender:Any?) { studio?.pasteGrade() }
+    func validateUserInterfaceItem(_ item:NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) { return studio?.canCopyGrade == true }
+        if item.action == #selector(paste(_:)) { return studio?.canPasteGrade == true }
+        return true
+    }
     override func layout() { super.layout(); arrange() }
 }
 
@@ -150,6 +160,9 @@ final class Studio:NSObject,NSWindowDelegate {
     var current=0
     private var anchor=0
     var selection=Set<Int>()
+    private var copiedGrade:(develop:Develop,film:Film)?
+    var canCopyGrade:Bool { selection.contains(current) && currentShot != nil }
+    var canPasteGrade:Bool { copiedGrade != nil && !selection.isEmpty && batch==nil }
     var currentShot:Shot? { shots.indices.contains(current) ? shots[current]:nil }
     var defaults=Recipe()
     var recipe:Recipe { currentShot?.recipe(defaults.output) ?? defaults }
@@ -197,6 +210,7 @@ final class Studio:NSObject,NSWindowDelegate {
         screenTimer=Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in self?.refreshScreen() }
     }
     func configure() {
+        root.studio=self
         for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
         for v in [mark,title,caption,mode,inspector.modes,logs] as [NSView] { header.addSubview(v) }
         for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
@@ -424,12 +438,34 @@ final class Studio:NSObject,NSWindowDelegate {
         worker.purge()
         refreshSelection()
     }
+    func copyGrade() {
+        guard canCopyGrade,let active=currentShot else { return }
+        copiedGrade=(active.develop,active.film)
+        if batch==nil { count.stringValue=L("Adjustments copied") }
+    }
+    func pasteGrade() {
+        guard canPasteGrade,let copiedGrade else { return }
+        apply(copiedGrade,to:selection)
+    }
     func syncAll() {
         guard let active=currentShot else { return }
-        for shot in shots { shot.film=active.film; shot.develop=active.develop; shot.result=nil }
-        refreshOutputName()
-        filmstrip.reload(shots,selection,focus:current)
-        count.stringValue=fmt("Applied to %d photos",shots.count)
+        apply((active.develop,active.film),to:shots.indices)
+    }
+    private func apply(_ grade:(develop:Develop,film:Film),to indices:some Collection<Int>) {
+        let before=recipe
+        for index in indices {
+            let shot=shots[index]
+            shot.develop=grade.develop
+            shot.film=grade.film
+            shot.result=nil
+            shot.failed=false
+        }
+        refreshPicks()
+        if recipe != before {
+            inspector.display(recipe,currentShot?.info)
+            preview()
+        }
+        count.stringValue=fmt("Applied to %d photos",indices.count)
     }
     func refreshSelection() {
         pending?.cancel()
