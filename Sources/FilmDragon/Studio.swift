@@ -9,6 +9,101 @@ final class DragHeader:Surface {
     override func mouseDown(with event:NSEvent) { window?.performDrag(with:event) }
 }
 
+/// One static line whenever it fits. Alternate complete values only on overflow.
+final class PhotoTitle:Surface {
+    let text=label("",12.5,.white,.bold)
+    private(set) var timer:Timer?
+    private var pages=[NSAttributedString]()
+    private var page=0
+    private var source:URL?
+    private var details=""
+    private var available:CGFloat=0
+    private var center:CGFloat=0
+
+    init() {
+        super.init()
+        text.lineBreakMode = .byClipping
+        addSubview(text)
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    deinit { timer?.invalidate() }
+
+    func show(_ url:URL?,_ info:String) {
+        guard source != url || details != info else { return }
+        source=url
+        details=info
+        rebuild()
+    }
+    func fit(center:CGFloat) {
+        self.center=center
+        if available != bounds.width {
+            available=bounds.width
+            rebuild()
+        } else {
+            positionText()
+        }
+    }
+
+    private func rebuild() {
+        timer?.invalidate()
+        timer=nil
+        page=0
+        pages=[]
+        guard let source,available>8 else {
+            text.stringValue=""
+            text.toolTip=nil
+            return
+        }
+        let name=source.lastPathComponent
+        let full=[name,details].filter { !$0.isEmpty }.joined(separator:"  ·  ")
+        text.toolTip=full
+        text.setAccessibilityLabel(full)
+        func styled(_ value:String,filename:Bool) -> NSAttributedString {
+            let font=filename ? NSFont.systemFont(ofSize:12.5,weight:.bold):
+                NSFont.monospacedDigitSystemFont(ofSize:11.5,weight:.regular)
+            return NSAttributedString(string:value,attributes:[.font:font,.foregroundColor:filename ? NSColor.white:Palette.dim])
+        }
+        let line=NSMutableAttributedString(attributedString:styled(name,filename:true))
+        if !details.isEmpty { line.append(styled("    "+details,filename:false)) }
+        // Leave room for the horizontal insets of the unbordered AppKit field.
+        let limit=available-8
+        if ceil(line.size().width)<=limit {
+            pages=[line]
+        } else {
+            // Split only if a value alone is wider than the entire space. Keep graphemes intact.
+            for (value,isName) in [(name,true),(details,false)] where !value.isEmpty {
+                var part=""
+                for ch in value {
+                    let next=part+String(ch)
+                    if !part.isEmpty && ceil(styled(next,filename:isName).size().width)>limit {
+                        pages.append(styled(part,filename:isName))
+                        part=String(ch)
+                    } else { part=next }
+                }
+                pages.append(styled(part,filename:isName))
+            }
+        }
+        positionText()
+        if pages.count>1 {
+            let clock=Timer(fire:Date(timeIntervalSinceNow:5),interval:5,repeats:true) { [weak self] _ in
+                guard let self,!self.pages.isEmpty else { return }
+                self.page=(self.page+1)%self.pages.count
+                self.positionText()
+            }
+            timer=clock
+            RunLoop.main.add(clock,forMode:.common)
+        }
+    }
+    private func positionText() {
+        guard pages.indices.contains(page) else { return }
+        let value=pages[page]
+        text.attributedStringValue=value
+        let width=ceil(value.size().width)+8
+        let x=max(0,min(floor(center-width/2),available-width))
+        text.frame=NSRect(x:x,y:bounds.midY-9,width:width,height:18)
+    }
+}
+
 final class Workspace:Surface {
     var arrange:()->Void={}
     var selectPhotos:()->Void={}
@@ -29,8 +124,7 @@ final class Studio:NSObject,NSWindowDelegate {
     let footerLine=Surface(color:Palette.line)
     let mark=NSImageView()
     let title=label("FilmDragon",13,Palette.text,.semibold)
-    let file=label("",12.5,.white,.bold)
-    let metadata=label("",11.5,Palette.dim,.regular,mono:true)
+    let caption=PhotoTitle()
     let screen=label("",10.5,Palette.dim,.medium,mono:true)
     let detail=label("",10.5,Palette.dim,.regular,mono:true,align:.right)
     let count=label("",11,Palette.dim,.medium,mono:true)
@@ -104,14 +198,13 @@ final class Studio:NSObject,NSWindowDelegate {
     }
     func configure() {
         for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
-        for v in [mark,title,file,metadata,mode,logs] as [NSView] { header.addSubview(v) }
+        for v in [mark,title,caption,mode,logs] as [NSView] { header.addSubview(v) }
         for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
         for v in [count,outputName,folderName,browse,clearFolder,exportButton,indicator,progress,reveal,sync] as [NSView] {
             footer.addSubview(v)
         }
         mark.image=NSApp.applicationIconImage
         mark.imageScaling = .scaleProportionallyUpOrDown
-        file.lineBreakMode = .byTruncatingMiddle
         mode.segmentStyle = .rounded
         mode.selectedSegmentBezelColor=Palette.active
         mode.selectedSegment=0
@@ -209,16 +302,12 @@ final class Studio:NSObject,NSWindowDelegate {
         }
         center(mark,start,23,23)
         center(title,start+27,85,18)
-        center(mode,w-236,185,26)
         center(logs,w-40,30,26)
-        // Keep both labels together and leave room for a long filename's extension.
-        let available=max(0,w-2*250)
-        let gap:CGFloat=metadata.stringValue.isEmpty ? 0:10
-        let info=min(ceil(metadata.intrinsicContentSize.width),available*0.52)
-        let name=min(ceil(file.intrinsicContentSize.width),max(0,available-info-gap))
-        let x=floor((w-name-gap-info)/2)
-        center(file,x,name,17)
-        center(metadata,x+name+gap,info,16)
+        center(mode,w-236,185,26)
+
+        let leading=title.frame.maxX+10, trailing=mode.frame.minX-12
+        center(caption,leading,max(0,trailing-leading),h)
+        caption.fit(center:w/2-leading)
         return h
     }
     func windowDidEnterFullScreen(_ notification:Notification) { root.needsLayout=true }
@@ -352,9 +441,7 @@ final class Studio:NSObject,NSWindowDelegate {
         mode.isEnabled = !shots.isEmpty
         zoomButton.isHidden=shots.isEmpty
         sync.isHidden=shots.count<2 || batch != nil
-        file.stringValue=currentShot?.url.lastPathComponent ?? ""
-        file.toolTip=currentShot?.url.path
-        metadata.stringValue=currentShot?.info.map { $0.camera+"  ·  "+$0.dimensions } ?? ""
+        caption.show(currentShot?.url,currentShot?.info.map { $0.camera+"  ·  "+$0.dimensions } ?? "")
         detail.stringValue=""
         detail.toolTip=nil
         if currentShot != nil { preview() }
@@ -405,8 +492,7 @@ final class Studio:NSObject,NSWindowDelegate {
                     self.refreshScreen()
                     if shot.info==nil { shot.info=pic.info; self.inspector.display(self.recipe,pic.info) }
                     self.inspector.stats(pic.stats)
-                    self.metadata.stringValue=pic.info.camera+"  ·  "+pic.info.dimensions
-                    self.root.needsLayout=true
+                    self.caption.show(shot.url,pic.info.camera+"  ·  "+pic.info.dimensions)
                     let rawPath = r.develop.useOOTF ? "RAW · BT.2100 OOTF" : L("Linear RAW")
                     let route = r.film.enabled ? Stock.catalog.first { $0.id==r.film.stockID }?.name ?? "" : rawPath
                     let proofSize="    ·    \(pic.hdr.width) × \(pic.hdr.height)"

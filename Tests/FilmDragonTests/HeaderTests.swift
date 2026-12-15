@@ -9,8 +9,8 @@ final class HeaderTests:XCTestCase {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())
         defer { studio.screenTimer?.invalidate(); studio.window.close() }
-        studio.file.stringValue=String(repeating:"Image",count:16)+".DNG"
-        studio.metadata.stringValue="Camera  ·  6016 × 4012"
+        let title=studio.caption
+        title.show(URL(fileURLWithPath:"Sample.DNG"),"Camera  ·  6016 × 4012")
         studio.window.displayIfNeeded()
         let zoom=try XCTUnwrap(studio.window.standardWindowButton(.zoomButton))
         let button=studio.root.convert(zoom.bounds,from:zoom)
@@ -22,12 +22,52 @@ final class HeaderTests:XCTestCase {
                 XCTAssertGreaterThan(studio.mark.frame.minX,button.maxX)
                 XCTAssertEqual(studio.mark.frame.midY,button.midY,accuracy:0.5)
             }
-            for item in [studio.file,studio.metadata,studio.title,studio.mode,studio.logs] as [NSView] {
+            for item in [title,studio.title,studio.mode,studio.logs] as [NSView] {
                 XCTAssertEqual(item.frame.midY,studio.mark.frame.midY,accuracy:0.5)
             }
-            XCTAssertGreaterThan(studio.file.frame.minX,studio.title.frame.maxX)
-            XCTAssertGreaterThan(studio.metadata.frame.minX,studio.file.frame.maxX)
-            XCTAssertLessThan(studio.metadata.frame.maxX,studio.mode.frame.minX)
+            XCTAssertGreaterThan(title.frame.minX,studio.title.frame.maxX)
+            XCTAssertLessThan(title.frame.maxX,studio.mode.frame.minX)
+            XCTAssertEqual(title.text.stringValue,"Sample.DNG    Camera  ·  6016 × 4012")
+            XCTAssertTrue(title.bounds.contains(title.text.frame))
+            XCTAssertEqual(title.text.lineBreakMode,.byClipping)
+            XCTAssertNil(title.timer)
         }
+    }
+
+    func testOverflowAndReset() async throws {
+        _=NSApplication.shared
+        let title=PhotoTitle()
+        title.frame=NSRect(x:0,y:0,width:250,height:32)
+        title.fit(center:125)
+        let source=URL(fileURLWithPath:"A-long-camera-filename.dng")
+        let metadata="Camera  ·  6016 × 4012"
+        title.show(source,metadata)
+        let clock=try XCTUnwrap(title.timer)
+        XCTAssertEqual(clock.timeInterval,5)
+        XCTAssertEqual(title.text.stringValue,source.lastPathComponent)
+        clock.fire()
+        XCTAssertEqual(title.text.stringValue,metadata)
+        title.show(source,metadata)
+        XCTAssertTrue(title.timer===clock)
+        clock.fire()
+        XCTAssertEqual(title.text.stringValue,source.lastPathComponent)
+        title.frame.size.width=600
+        title.fit(center:300)
+        XCTAssertNil(title.timer)
+        XCTAssertFalse(clock.isValid)
+        XCTAssertTrue(title.text.stringValue.contains(metadata))
+
+        let long=String(repeating:"测试🎞️",count:25)+".DNG"
+        title.show(URL(fileURLWithPath:long),metadata)
+        var joined=""
+        for _ in 0..<12 where title.text.stringValue != metadata {
+            XCTAssertTrue(title.bounds.contains(title.text.frame))
+            joined+=title.text.stringValue
+            title.timer?.fire()
+        }
+        XCTAssertEqual(joined,long)
+        title.show(nil,"")
+        XCTAssertNil(title.timer)
+        XCTAssertTrue(title.text.stringValue.isEmpty)
     }
 }
