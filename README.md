@@ -5,7 +5,7 @@
 　　或许色彩管线里还是有处理不够高明的地方，或许还是有疏漏，请多多反馈。
 
 <p align="center">
-  <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="214" height="48" alt="下载最新版 FilmDragon DMG"></a>
+  <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="130" height="30" alt="下载最新版 FilmDragon DMG"></a>
 </p>
 
 ![FilmDragon 使用 Kodak Vision3 250D 胶片模拟预览 DNG 照片](Docs/Images/FilmDragon.png)
