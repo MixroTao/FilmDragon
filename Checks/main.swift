@@ -95,13 +95,19 @@ func exportNames() throws {
     r.film.stockID="fujifilm_provia_100f"
     r.output.mono=false
     r.output.delivery = .appleHEIC
-    try check(r.exportName(for:source,copy:2)=="FP_01556-2_Provia-100F_monogainmap_applehdr.heic","HEIC effective gain map")
+    try check(r.exportName(for:source,copy:2)=="FP_01556_Provia-100F_monogainmap_applehdr_V2.heic","HEIC effective gain map")
     r.film.enabled=false
     r.output.delivery = .appleJPEG
     let dotted=URL(fileURLWithPath:"日落.001.dng")
     try check(r.exportName(for:dotted)=="日落.001_PQ_monogainmap_applehdr.jpg","Apple JPEG file name")
     let long=URL(fileURLWithPath:String(repeating:"照",count:83)+".dng")
     try check(r.exportName(for:long).utf8.count<=255 && r.exportName(for:long,copy:2) != r.exportName(for:long),"long file name")
+    for delivery in Delivery.allCases {
+        r.output.delivery=delivery
+        let name=r.exportName(for:long,copy:103)
+        try check(name.utf8.count<=255 && name.hasSuffix(delivery == .appleHEIC ? "_V103.heic":"_V103.jpg"),
+                  "versioned suffix on long UTF-8 name")
+    }
     print("Export names · \(names.count) unique film names, PQ, RGB, mono, Apple JPEG and HEIC")
 }
 func synthetic(_ engine:Renderer) throws {

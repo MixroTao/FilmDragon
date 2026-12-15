@@ -107,14 +107,7 @@ extension Studio {
         var names=Set<String>()
         return selected.map { photo -> Job in
             let folder=self.folder ?? photo.url.deletingLastPathComponent()
-            let settings=photo.recipe(defaults.output)
-            var version=1
-            var name=settings.exportName(for:photo.url)
-            while !names.insert(folder.appendingPathComponent(name).standardizedFileURL.path.lowercased()).inserted {
-                version+=1
-                name=settings.exportName(for:photo.url,copy:version)
-            }
-            return Job(shot:photo,source:photo.url,target:folder.appendingPathComponent(name),recipe:settings)
+            return Job(photo,folder:folder,output:defaults.output,reserved:&names)
         }
     }
     func export(currentOnly:Bool=false) {
@@ -164,6 +157,7 @@ extension Studio {
             self.sync.isHidden=self.shots.count<2
             self.root.needsLayout=true
             self.refreshCount()
+            self.refreshOutputName()
             self.count.stringValue=cancelled ? fmt("Stopped · %d exported",self.results.count):
                 fmt("%d exported · %d skipped",self.results.count,errors)
             if errors>0 || self.defaults.output.verbose { self.showLog() }

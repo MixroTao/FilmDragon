@@ -67,11 +67,14 @@ public enum Delivery: String, CaseIterable, Sendable {
     /// substitute default headroom. This floor is for the peak only.
     public var minimumPeak: Float { self == .appleHEIC ? 205 : referenceWhite }
 
-    public var suffix: String {
+    public var suffix: String { suffix(copy:1) }
+
+    fileprivate func suffix(copy:Int) -> String {
+        let version=copy>1 ? "_V\(copy)":""
         switch self {
-        case .ultraJPEG: return "_uhdr.jpg"
-        case .appleJPEG: return "_applehdr.jpg"
-        case .appleHEIC: return "_applehdr.heic"
+        case .ultraJPEG: return "_uhdr\(version).jpg"
+        case .appleJPEG: return "_applehdr\(version).jpg"
+        case .appleHEIC: return "_applehdr\(version).heic"
         }
     }
 }
@@ -156,8 +159,7 @@ public struct Recipe: Equatable, Sendable {
         }
         let o=output.resolved
         let gain=o.mono ? "monogainmap":"rgbgainmap"
-        let number=copy>1 ? "-\(copy)":""
-        let tail="\(number)_\(stock)_\(gain)\(o.delivery.suffix)"
+        let tail="_\(stock)_\(gain)\(o.delivery.suffix(copy:copy))"
         let limit=255-tail.utf8.count
         if stem.utf8.count<=limit { return stem+tail }
         var prefix=""

@@ -312,12 +312,7 @@ final class Studio:NSObject,NSWindowDelegate {
         if currentShot != nil { preview() }
     }
     func refreshOutputName() {
-        let value=currentShot.map { current in
-            if folder != nil && shots.count>1 {
-                return exportJobs().first(where: { $0.shot===current })?.target.lastPathComponent ?? ""
-            }
-            return recipe.exportName(for:current.url)
-        } ?? ""
+        let value=exportJobs().first { $0.shot===currentShot }?.target.lastPathComponent ?? ""
         outputName.stringValue=value
         outputName.toolTip=value
     }

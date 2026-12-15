@@ -152,8 +152,38 @@ final class PreviewWorker {
 struct Job {
     let shot:Shot
     let source:URL
-    let target:URL
     let recipe:Recipe
+    private let folder:URL
+    private var version=1
+    var target:URL { folder.appendingPathComponent(recipe.exportName(for:source,copy:version)) }
+
+    init(_ shot:Shot,folder:URL,output:Output,reserved:inout Set<String>) {
+        self.shot=shot
+        source=shot.url
+        recipe=shot.recipe(output)
+        self.folder=folder
+        while true {
+            let path=target.standardizedFileURL.path
+            if !FileManager.default.fileExists(atPath:path), reserved.insert(path.lowercased()).inserted { break }
+            version+=1
+        }
+    }
+
+    // Another writer can claim a name during rendering. Retry only a collision,
+    // keeping the encoded bytes and reporting the name actually written.
+    func write(_ image:Encoded) throws -> Job {
+        var job=self
+        while true {
+            do {
+                try image.write(to:job.target,overwrite:false)
+                return job
+            } catch CocoaError.fileWriteFileExists {
+                job.version+=1
+            } catch POSIXError.EEXIST {
+                job.version+=1
+            }
+        }
+    }
 }
 
 /// Each operation receives an immutable recipe snapshot. Cancel skips jobs
@@ -175,14 +205,11 @@ final class Batch {
                     let clock=ProcessInfo.processInfo
                     let a=clock.systemUptime
                     do {
-                        if !j.recipe.output.overwrite,FileManager.default.fileExists(atPath:j.target.path) {
-                            throw DragonError(L("File already exists. Overwrite is off."))
-                        }
                         let img=try engine.render(j.source,recipe:j.recipe)
                         let b=clock.systemUptime
                         let jpeg=try engine.encode(img)
-                        try jpeg.write(to:j.target,overwrite:j.recipe.output.overwrite)
-                        var message=fmt("%@  ·  %.2f s",j.target.lastPathComponent,clock.systemUptime-a)
+                        let written=try j.write(jpeg)
+                        var message=fmt("%@  ·  %.2f s",written.target.lastPathComponent,clock.systemUptime-a)
                         message+="  ·  \(img.width) × \(img.height) px"
                         if j.recipe.output.verbose,let low=jpeg.minimumGain,let high=jpeg.maximumGain {
                             message+="\n"+fmt("Render %.2fs · Base %.2fs · Gain %.2fs · Pack %.2fs",b-a,
@@ -194,7 +221,7 @@ final class Batch {
                                              jpeg.timings[0],jpeg.mapWidth,jpeg.mapHeight)
                         }
                         let log=message
-                        DispatchQueue.main.async { self.progress(j,nil,log) }
+                        DispatchQueue.main.async { self.progress(written,nil,log) }
                     } catch {
                         DispatchQueue.main.async { self.progress(j,error,j.source.lastPathComponent+" — "+error.localizedDescription) }
                     }
