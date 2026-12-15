@@ -124,6 +124,12 @@ final class Workspace:Surface,NSUserInterfaceValidations {
 final class StudioWindow:NSWindow {
     weak var canvas:Canvas?
     override func sendEvent(_ event:NSEvent) {
+        if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased()=="z",
+           event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty,
+           !(firstResponder is NSTextView),attachedSheet==nil,let canvas,!canvas.empty {
+            if !event.isARepeat { canvas.toggleLoupe() }
+            return
+        }
         super.sendEvent(event)
         // AppKit routes ordinary mouse movement to the first responder. Keep
         // the loupe following the pointer even when an inspector field has focus.
@@ -159,6 +165,7 @@ final class Studio:NSObject,NSWindowDelegate {
     lazy var mode=NSSegmentedControl(labels:["HDR","SDR",L("Compare")],trackingMode:.selectOne,target:self,action:#selector(changeMode))
     lazy var exportButton=Button(L("Export"),"square.and.arrow.up",.primary) { [weak self] in self?.export() }
     lazy var zoomButton=Button("","plus.magnifyingglass",.plain) { [weak self] in self?.canvas.toggleZoom() }
+    lazy var loupeButton=Button("","circle",.plain) { [weak self] in self?.canvas.toggleLoupe() }
     lazy var sync=Button(L("Apply to all"),"square.stack.3d.up",.plain) { [weak self] in self?.syncAll() }
     lazy var browse=Button("","folder",.raised) { [weak self] in self?.chooseFolder() }
     lazy var clearFolder=Button("","xmark.circle",.plain) { [weak self] in self?.folder=nil }
@@ -226,7 +233,7 @@ final class Studio:NSObject,NSWindowDelegate {
         root.studio=self
         for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
         for v in [mark,title,caption,mode,inspector.modes] as [NSView] { header.addSubview(v) }
-        for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
+        for v in [screen,detail,zoomButton,loupeButton] as [NSView] { status.addSubview(v) }
         for v in [count,outputName,folderName,browse,clearFolder,exportButton,indicator,progress,reveal,sync] as [NSView] {
             footer.addSubview(v)
         }
@@ -251,6 +258,13 @@ final class Studio:NSObject,NSWindowDelegate {
         zoomButton.toolTip=L("Zoom · Fit, 100%, 200%")
         zoomButton.setAccessibilityLabel(zoomButton.toolTip)
         zoomButton.font = .monospacedDigitSystemFont(ofSize:10.5,weight:.medium)
+        loupeButton.image=symbol("circle",11,.semibold)
+        loupeButton.toolTip=L("Loupe (Z)")
+        loupeButton.setAccessibilityLabel(loupeButton.toolTip)
+        canvas.loupeChanged={ [weak self] enabled in
+            self?.loupeButton.selected=enabled
+            self?.loupeButton.setAccessibilityValue(enabled ? 1:0)
+        }
         canvas.zoomChanged={ [weak self] zoom in
             guard let self else { return }
             self.zoomButton.image=symbol(zoom == .double ? "minus.magnifyingglass":"plus.magnifyingglass",12)
@@ -309,7 +323,8 @@ final class Studio:NSObject,NSWindowDelegate {
         place(status,0,h-bottom-strip-readout,left,readout)
         place(screen,12,4,204,17)
         let zoomWidth:CGFloat=canvas.zoom == .fit ? 26:60
-        place(zoomButton,left-6-zoomWidth,0,zoomWidth,24)
+        place(loupeButton,left-32,0,26,24)
+        place(zoomButton,loupeButton.frame.minX-2-zoomWidth,0,zoomWidth,24)
         let textStart:CGFloat=inspector.pro ? 220:12
         place(detail,textStart,4,zoomButton.frame.minX-textStart-5,17)
         filmstrip.isHidden=shots.isEmpty
@@ -365,6 +380,7 @@ final class Studio:NSObject,NSWindowDelegate {
         detail.stringValue=value ?? ""
         detail.toolTip=value
         zoomButton.isHidden=shots.isEmpty
+        loupeButton.isHidden=shots.isEmpty
     }
     func refreshScreen() {
         screen.isHidden = !inspector.pro

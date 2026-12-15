@@ -104,6 +104,8 @@ final class Canvas: Surface {
     var zoomChanged: (Zoom)->Void = { _ in }
     private let full=imageLayer(hdr:true), base=imageLayer(hdr:false), wipe=CALayer(), line=CALayer()
     let loupe=PhotoLoupe()
+    private(set) var loupeEnabled=false
+    var loupeChanged:(Bool)->Void = { _ in }
     private var hoverPoint:CGPoint?
     private var dragging=false
     private static let lensCursor=NSCursor(image:NSImage(size:NSSize(width:2,height:2),flipped:false) { _ in true },
@@ -242,10 +244,15 @@ final class Canvas: Surface {
         let hit=super.hitTest(point)
         return hit != nil && photoSize.width>0 ? self:hit
     }
+    func toggleLoupe() {
+        loupeEnabled.toggle()
+        loupeChanged(loupeEnabled)
+        updateLoupe()
+    }
     private func updateLoupe() {
+        guard loupeEnabled || !loupe.isHidden else { return }
         let p=hoverPoint ?? .zero
-        let overHandle=mode==2 && (abs(p.x-line.frame.minX)<5 || grab.frame.contains(p))
-        let show=hoverPoint != nil && !dragging && !overHandle && photoSize.width>0 &&
+        let show=loupeEnabled && hoverPoint != nil && (!dragging || draggingSeparator) && photoSize.width>0 &&
                  imageRect.intersection(bounds).contains(p)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -295,16 +302,17 @@ final class Canvas: Surface {
     override func mouseDown(with event:NSEvent) {
         guard photoSize.width>0 else { return }
         dragging=true
-        setHover(nil)
         if event.clickCount==2 { toggleZoom(); return }
         start=convert(event.locationInWindow,from:nil)
         draggingSeparator=mode==2 && (zoom == .fit || abs(start.x-line.frame.minX)<24)
         if draggingSeparator { mouseDragged(with:event) }
+        else { setHover(nil) }
     }
     override func mouseDragged(with event:NSEvent) {
         guard dragging else { return }
         let p=convert(event.locationInWindow,from:nil)
         if draggingSeparator {
+            hoverPoint=p
             let r=imageRect.intersection(bounds)
             split=min(0.94,max(0.06,(p.x-r.minX)/max(1,r.width)))
         } else {

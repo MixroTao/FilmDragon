@@ -5,6 +5,36 @@ import FilmCore
 
 @MainActor
 final class HeaderTests:XCTestCase {
+    func testLoupeShortcutAndButtonsAreIndependentOfGlobalZoom() async throws {
+        _=NSApplication.shared
+        let studio=Studio(engine:try Renderer())
+        defer { studio.pending?.cancel(); studio.screenTimer?.invalidate(); studio.window.close() }
+        studio.shots=[Shot(URL(fileURLWithPath:"/tmp/Preview.dng"),studio.defaults)]
+        studio.refreshSelection()
+        studio.pending?.cancel()
+        func pressZ(repeating:Bool=false) throws {
+            let z=try XCTUnwrap(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
+                timestamp:0,windowNumber:studio.window.windowNumber,context:nil,
+                characters:"z",charactersIgnoringModifiers:"z",isARepeat:repeating,keyCode:6))
+            studio.window.sendEvent(z)
+        }
+        for mode in [0,1] {
+            let picker=studio.inspector.modes
+            picker.selectedSegment=mode
+            XCTAssertTrue(picker.sendAction(picker.action,to:picker.target))
+            studio.arrange()
+            XCTAssertFalse(studio.zoomButton.isHidden || studio.loupeButton.isHidden)
+            XCTAssertLessThan(studio.zoomButton.frame.maxX,studio.loupeButton.frame.minX)
+            XCTAssertFalse(studio.loupeButton.selected)
+            try pressZ()
+            try pressZ(repeating:true)
+            XCTAssertTrue(studio.loupeButton.selected && studio.canvas.loupeEnabled)
+            studio.loupeButton.performClick(nil)
+            XCTAssertFalse(studio.loupeButton.selected || studio.canvas.loupeEnabled)
+            XCTAssertEqual(studio.canvas.zoom,.fit)
+        }
+    }
+
     func testPreviewStatusFollowsModeWithoutRenderingAgain() async throws {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())

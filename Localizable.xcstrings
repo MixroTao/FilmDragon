@@ -3723,6 +3723,23 @@
           }
         }
       }
+    },
+    "Loupe (Z)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loupe (Z)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观片器 (Z)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

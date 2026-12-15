@@ -42,6 +42,9 @@ final class CanvasTests:XCTestCase {
         XCTAssertTrue(lens.isHidden)
         canvas.setImages(hdr:hdr,sdr:sdr)
         canvas.layoutSubtreeIfNeeded()
+        XCTAssertFalse(canvas.loupeEnabled)
+        XCTAssertTrue(lens.isHidden)
+        canvas.toggleLoupe()
         XCTAssertFalse(lens.isHidden)
         XCTAssertNil(lens.hitTest(CGPoint(x:120,y:68)))
         XCTAssertTrue(lens.hdr.contents as AnyObject? === hdr)
@@ -54,6 +57,10 @@ final class CanvasTests:XCTestCase {
         // The fitted image begins at (10,8). The cursor samples (110,60).
         XCTAssertEqual(center-lens.hdr.frame.minX,220)
         XCTAssertEqual(center-lens.hdr.frame.minY,120)
+        canvas.toggleLoupe()
+        XCTAssertTrue(lens.isHidden)
+        canvas.toggleLoupe()
+        XCTAssertFalse(lens.isHidden)
         canvas.setHover(CGPoint(x:409,y:307))
         XCTAssertTrue(canvas.bounds.contains(lens.frame))
         XCTAssertEqual(center-lens.hdr.frame.minX,798)
@@ -76,6 +83,7 @@ final class CanvasTests:XCTestCase {
         let lens=canvas.loupe
         canvas.frame.size=CGSize(width:420,height:316)
         canvas.setImages(hdr:try image(),sdr:try image())
+        canvas.toggleLoupe()
         canvas.mode=1
         canvas.layoutSubtreeIfNeeded()
         canvas.setHover(CGPoint(x:170,y:158))
@@ -85,8 +93,12 @@ final class CanvasTests:XCTestCase {
         canvas.layoutSubtreeIfNeeded()
         XCTAssertFalse(lens.hdr.isHidden || lens.sdr.isHidden)
         XCTAssertEqual(lens.hdr.mask?.frame.width,400)
-        canvas.setHover(CGPoint(x:210,y:158))
-        XCTAssertTrue(lens.isHidden)
+        for x in stride(from:180,through:240,by:1) {
+            canvas.setHover(CGPoint(x:x,y:158))
+            XCTAssertFalse(lens.isHidden)
+            let wipe=try XCTUnwrap(lens.hdr.mask)
+            XCTAssertEqual(lens.hdr.frame.minX+wipe.frame.width,84+CGFloat(210-x)*2)
+        }
         canvas.toggleZoom()
         canvas.toggleZoom()
         canvas.mode=0
