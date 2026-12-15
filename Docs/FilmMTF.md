@@ -2,15 +2,15 @@
 
 胶片质感总开关控制 MTF、光晕和颗粒，关闭时保留各项参数与胶片色彩。可在 Pro 中单独关闭光晕和颗粒，再调整画幅，放大观察织物细纹、发丝或灯牌边缘的反差变化。
 
-| 画幅 | 用于计算的成像长边 |
-| --- | --- |
-| 超8 | 5.79 mm |
-| 超16 | 12.52 mm |
-| 35mm（Super 35） | 24.89 mm |
-| Full Frame（默认） | 36 mm |
-| IMAX（15 孔） | 70.41 mm |
+| 画幅 | 参考片窗（毫米） | 用于计算的长边 |
+| --- | --- | --- |
+| Super8mm | 5.79 × 4.01，普通片窗 | 5.79 mm |
+| Super16mm | 12.42 × 7.44 | 12.42 mm |
+| Super35mm | 24.90 × 18.70，4 孔 | 24.90 mm |
+| VistaVision（默认） | 37.72 × 24.92，横走 8 孔 | 37.72 mm |
+| IMAX | 70.41 × 52.63，横走 15 孔 | 70.41 mm |
 
-预设参考 [Kodak 画幅指南](https://www.kodak.com/content/products-brochures/Film/Film-Format-Choices-Infographic.pdf#page=2)和[摄影机片窗尺寸表](https://static.squarespace.com/static/51e84ed2e4b0b07947c885ff/51e86f9fe4b065e517d47fce/1261586804267/comparison-table.htm)。实际片窗尺寸因机型而异。这些值用于把胶片上的物理距离换算为像素，保持照片原有比例。Pro 可输入自定义长边，包括旧版使用的 35 mm。
+前三档采用 [Kodak 画幅指南](https://www.kodak.com/content/products-brochures/Film/Film-Format-Choices-Infographic.pdf#page=2)的拍摄面积。两个横走片窗采用 [American Cinematographer Manual](https://www.gouastudio.com/amcinman.pdf#page=58) 的摄影机片窗尺寸。实际片窗因机型而异。画幅按照片长边换算物理尺度，不裁切照片。Pro 可以输入自定义长边，包括上一版 Full Frame 的 36 mm。
 
 调制传递函数（MTF）描述不同尺度的明暗条纹经过胶片后还能保留多少反差。横轴是每毫米的周期数，一对明暗条纹算一个周期。纵轴是反差响应。100% 表示该频率的反差保持不变，超过 100% 表示局部反差增强。整片均匀的灰或白对应零频率，增益固定为 1。
 

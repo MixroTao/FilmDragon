@@ -65,7 +65,10 @@ final class InspectorTests: XCTestCase {
             views(panel).contains { $0.accessibilityLabel()==L(key) }
         }
         let format=try XCTUnwrap(views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("Format") })
-        XCTAssertEqual(format.numberOfItems,5)
+        XCTAssertEqual(panel.modes.label(forSegment:0),"Basic")
+        XCTAssertEqual(format.itemTitles,["Super8mm","Super16mm","Super35mm","VistaVision","IMAX"])
+        XCTAssertEqual(FilmFormat.allCases.map { $0.rawValue },[5.79,12.42,24.90,37.72,70.41])
+        XCTAssertEqual(recipe.film.texture.formatMM,37.72)
         XCTAssertEqual(format.indexOfSelectedItem,3)
         for (i,value) in FilmFormat.allCases.enumerated() {
             format.selectItem(at:i)

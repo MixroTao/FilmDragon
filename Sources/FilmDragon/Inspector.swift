@@ -9,7 +9,7 @@ final class Inspector: Surface {
     private let inset=Inspector.margin
     private var span:CGFloat { sheet.frame.width-2*inset }
     private let headerHeight:CGFloat=100
-    lazy var modes=NSSegmentedControl(labels:[L("Simple"),"Pro"],trackingMode:.selectOne,
+    lazy var modes=NSSegmentedControl(labels:["Basic","Pro"],trackingMode:.selectOne,
                                                target:self,action:#selector(changeInspectorMode))
     private var pro:Bool { modes.selectedSegment==1 }
     private var bodySize:CGFloat { pro ? 11.5:12.5 }
@@ -281,7 +281,7 @@ final class Inspector: Surface {
             return
         }
         let scale=label("",10.5,Palette.dim,.medium,mono:true,align:.right)
-        func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",36/mm) }
+        func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",FilmFormat.standard.rawValue/mm) }
         updateScale(t.formatMM)
         sheet.put(label(L("Film texture settings"),11,Palette.dim,.semibold),inset,y+3,140,18)
         sheet.put(scale,inset+140,y+3,span-174,18).autoresizingMask = .width
@@ -451,10 +451,10 @@ final class Inspector: Surface {
 private extension FilmFormat {
     var title:String {
         switch self {
-        case .super8: return L("Super 8")
-        case .super16: return L("Super 16")
-        case .cinema35: return "35mm"
-        case .fullFrame: return "Full Frame"
+        case .super8: return "Super8mm"
+        case .super16: return "Super16mm"
+        case .super35: return "Super35mm"
+        case .vistaVision: return "VistaVision"
         case .imax: return "IMAX"
         }
     }

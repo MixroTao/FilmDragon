@@ -21,7 +21,8 @@ public struct Develop: Equatable, Sendable {
 
 /// Approximate camera aperture widths, not the width of the perforated film.
 public enum FilmFormat: Float, CaseIterable, Sendable {
-    case super8 = 5.79, super16 = 12.52, cinema35 = 24.89, fullFrame = 36, imax = 70.41
+    case super8 = 5.79, super16 = 12.42, super35 = 24.90, vistaVision = 37.72, imax = 70.41
+    public static let standard=FilmFormat.vistaVision
 }
 
 /// Distances on film are in micrometres. The format is the long edge in mm.
@@ -35,7 +36,7 @@ public struct FilmTexture: Hashable, Sendable {
     public var grain = true
     public var grainStrength: Float = 1
     public var grainArea: Float = 0.2
-    public var formatMM = FilmFormat.fullFrame.rawValue
+    public var formatMM = FilmFormat.standard.rawValue
     public static let formatRange = FilmFormat.super8.rawValue...Float(120)
     public init() {}
 

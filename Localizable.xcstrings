@@ -3537,23 +3537,6 @@
         }
       }
     },
-    "Simple": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simple"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "简单"
-          }
-        }
-      }
-    },
     "Inspector mode": {
       "extractionState": "manual",
       "localizations": {
@@ -3618,40 +3601,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "画幅"
-          }
-        }
-      }
-    },
-    "Super 8": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Super 8"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超8"
-          }
-        }
-      }
-    },
-    "Super 16": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Super 16"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超16"
           }
         }
       }
