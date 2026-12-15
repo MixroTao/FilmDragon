@@ -4,12 +4,104 @@ import QuartzCore
 import FilmCore
 #endif
 
+// Both the canvas and the loupe display the same decoded proof images. Keep
+// the HDR display policy on the image layer, independent of any glass material.
+private func imageLayer(hdr:Bool) -> CALayer {
+    let layer=CALayer()
+    layer.actions=["contents":NSNull(),"bounds":NSNull(),"position":NSNull()]
+    if hdr {
+        layer.contentsFormat = .RGBA16Float
+        layer.toneMapMode = .ifSupported
+        if #available(macOS 26.0,*) { layer.preferredDynamicRange = .high }
+        else { layer.wantsExtendedDynamicRangeContent=true }
+    } else { layer.toneMapMode = .never }
+    return layer
+}
+
+final class PhotoLoupe:Surface {
+    private let aperture=Surface(color:Palette.back)
+    let hdr=imageLayer(hdr:true),sdr=imageLayer(hdr:false)
+    private let wipe=CALayer()
+    private static let diameter:CGFloat=184
+    private static let magnification:CGFloat=2
+
+    init() {
+        super.init(color:.clear)
+        let d=Self.diameter
+        frame.size=CGSize(width:d,height:d)
+        isHidden=true
+        setAccessibilityElement(false)
+        layer?.shadowColor=NSColor.black.cgColor
+        layer?.shadowOpacity=0.38
+        layer?.shadowRadius=10
+        layer?.shadowOffset=CGSize(width:0,height:-3)
+        layer?.shadowPath=CGPath(ellipseIn:bounds,transform:nil)
+        let glass:NSView
+        if #available(macOS 26.0,*) {
+            let view=NSGlassEffectView(frame:bounds)
+            view.style = .clear
+            view.cornerRadius=d/2
+            glass=view
+        } else {
+            let view=NSVisualEffectView(frame:bounds)
+            view.material = .hudWindow
+            view.blendingMode = .withinWindow
+            view.state = .active
+            view.wantsLayer=true
+            view.layer?.cornerRadius=d/2
+            view.layer?.masksToBounds=true
+            view.layer?.borderColor=NSColor.white.withAlphaComponent(0.55).cgColor
+            view.layer?.borderWidth=1
+            glass=view
+        }
+        addSubview(glass)
+        // The opaque aperture sits above the glass so only the rim refracts light.
+        aperture.frame=bounds.insetBy(dx:8,dy:8)
+        aperture.layer?.cornerRadius=aperture.bounds.width/2
+        aperture.layer?.masksToBounds=true
+        aperture.layer?.contentsFormat = .RGBA16Float
+        aperture.stroke(NSColor.white.withAlphaComponent(0.36),0.75)
+        addSubview(aperture)
+        aperture.layer?.addSublayer(sdr)
+        aperture.layer?.addSublayer(hdr)
+        wipe.backgroundColor=NSColor.white.cgColor
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func hitTest(_ point:NSPoint) -> NSView? { nil }
+
+    func display(at point:CGPoint,in canvas:CGRect,image:CGRect,mode:Int,divider:CGFloat) {
+        // Keep the entire rim on screen even when inspecting a corner. The
+        // center always samples the point under the cursor, including after pan.
+        let radius=Self.diameter/2
+        let x=min(canvas.maxX-radius,max(canvas.minX+radius,point.x))
+        let y=min(canvas.maxY-radius,max(canvas.minY+radius,point.y))
+        setFrameOrigin(CGPoint(x:round(x-radius),y:round(y-radius)))
+        let m=Self.magnification
+        let target=CGRect(x:aperture.bounds.midX+(image.minX-point.x)*m,
+                          y:aperture.bounds.midY+(image.minY-point.y)*m,
+                          width:image.width*m,height:image.height*m)
+        hdr.frame=target
+        sdr.frame=target
+        hdr.isHidden=mode==1
+        sdr.isHidden=mode==0
+        if mode==2 {
+            wipe.frame=CGRect(x:0,y:0,width:(divider-image.minX)*m,height:target.height)
+            if hdr.mask == nil { hdr.mask=wipe }
+        } else if hdr.mask != nil { hdr.mask=nil }
+    }
+}
+
 final class Canvas: Surface {
     override var acceptsFirstResponder:Bool { true }
     var open: ()->Void = {}
     var receive: ([URL])->Void = { _ in }
     var zoomChanged: (Bool)->Void = { _ in }
-    private let full=CALayer(), base=CALayer(), wipe=CALayer(), line=CALayer()
+    private let full=imageLayer(hdr:true), base=imageLayer(hdr:false), wipe=CALayer(), line=CALayer()
+    let loupe=PhotoLoupe()
+    private var hoverPoint:CGPoint?
+    private var dragging=false
+    private static let lensCursor=NSCursor(image:NSImage(size:NSSize(width:2,height:2),flipped:false) { _ in true },
+                                           hotSpot:.zero)
     private let grab=NSImageView()
     private lazy var importButton:Button = {
         let button=Button(L("Click or drag files to import RAW"),"",.primary) { [weak self] in self?.open() }
@@ -33,16 +125,9 @@ final class Canvas: Surface {
     init() {
         super.init(color:Palette.empty)
         layer?.masksToBounds=true
-        for layer in [base,full,wipe,line] { layer.actions=["contents":NSNull(),"bounds":NSNull(),"position":NSNull()] }
+        for layer in [wipe,line] { layer.actions=["contents":NSNull(),"bounds":NSNull(),"position":NSNull()] }
         layer?.addSublayer(base)
         layer?.addSublayer(full)
-        // Image I/O provides the gain-map-specific display transform.
-        // Core Animation adapts it as the screen changes. No manual scaling.
-        full.contentsFormat = .RGBA16Float
-        full.toneMapMode = .ifSupported
-        if #available(macOS 26.0,*) { full.preferredDynamicRange = .high }
-        else { full.wantsExtendedDynamicRangeContent=true }
-        base.toneMapMode = .never
         wipe.backgroundColor=NSColor.white.cgColor
         line.backgroundColor=NSColor.white.withAlphaComponent(0.9).cgColor
         layer?.addSublayer(line)
@@ -61,12 +146,19 @@ final class Canvas: Surface {
         }
         addSubview(placeholder)
         addSubview(importButton)
+        addSubview(loupe)
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.inVisibleRect,.activeInKeyWindow,
+                        .mouseEnteredAndExited],owner:self,userInfo:nil))
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder:NSCoder) { fatalError() }
 
     func clear(_ text:String="") {
         photoSize = .zero
+        imageRect = .zero
+        dragging=false
+        draggingSeparator=false
+        updateLoupe()
         full.contents=nil
         base.contents=nil
         placeholder.stringValue=text
@@ -77,6 +169,7 @@ final class Canvas: Surface {
         CATransaction.setDisableActions(true)
         full.contents=hdr
         base.contents=sdr
+        if !loupe.isHidden { loupe.hdr.contents=hdr; loupe.sdr.contents=sdr }
         photoSize=CGSize(width:hdr.width,height:hdr.height)
         placeholder.stringValue=""
         CATransaction.commit()
@@ -103,6 +196,7 @@ final class Canvas: Surface {
         let dx=max(0,(w-bounds.width)/2), dy=max(0,(h-bounds.height)/2)
         pan.x=min(dx,max(-dx,pan.x)); pan.y=min(dy,max(-dy,pan.y))
         let r=CGRect(x:round(bounds.midX-w/2+pan.x),y:round(bounds.midY-h/2+pan.y),width:w,height:h)
+        if r != imageRect && !loupe.isHidden { window?.invalidateCursorRects(for:self) }
         imageRect=r
         full.frame=r; base.frame=r
         full.mask=compare ? wipe:nil
@@ -115,6 +209,54 @@ final class Canvas: Surface {
             hdrTag.frame=CGRect(x:visibleRect.minX+10,y:visibleRect.minY+10,width:43,height:16)
             sdrTag.frame=CGRect(x:visibleRect.maxX-53,y:visibleRect.minY+10,width:43,height:16)
         }
+        updateLoupe()
+    }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if !loupe.isHidden { addCursorRect(imageRect.intersection(visibleRect),cursor:Self.lensCursor) }
+    }
+    override func hitTest(_ point:NSPoint) -> NSView? {
+        // The labels and compare handle are drawn over the image. Let the
+        // canvas receive drags and pointer movement over those views as well.
+        let hit=super.hitTest(point)
+        return hit != nil && photoSize.width>0 ? self:hit
+    }
+    private func updateLoupe() {
+        let p=hoverPoint ?? .zero
+        let overHandle=mode==2 && (abs(p.x-line.frame.minX)<5 || grab.frame.contains(p))
+        let show=hoverPoint != nil && !dragging && !overHandle && photoSize.width>0 &&
+                 imageRect.intersection(bounds).contains(p)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if show {
+            loupe.display(at:p,in:bounds,image:imageRect,mode:mode,divider:line.frame.minX)
+            if window?.isKeyWindow==true && NSCursor.current !== Self.lensCursor { Self.lensCursor.set() }
+        } else if !loupe.isHidden && NSCursor.current === Self.lensCursor {
+            NSCursor.arrow.set()
+        }
+        guard loupe.isHidden==show else { return }
+        loupe.hdr.contents=show ? full.contents:nil
+        loupe.sdr.contents=show ? base.contents:nil
+        loupe.isHidden = !show
+        window?.invalidateCursorRects(for:self)
+    }
+    func setHover(_ point:CGPoint?) {
+        guard point != nil || hoverPoint != nil else { return }
+        hoverPoint=point
+        updateLoupe()
+    }
+    func endHover() {
+        dragging=false
+        draggingSeparator=false
+        setHover(nil)
+    }
+    override func mouseEntered(with event:NSEvent) { setHover(convert(event.locationInWindow,from:nil)) }
+    override func mouseExited(with event:NSEvent) { setHover(nil) }
+    override func mouseUp(with event:NSEvent) {
+        dragging=false
+        draggingSeparator=false
+        setHover(convert(event.locationInWindow,from:nil))
     }
     func resetZoom() { zoom=1; pan = .zero; zoomChanged(false); needsLayout=true }
     func toggleZoom() {
@@ -123,12 +265,15 @@ final class Canvas: Surface {
     }
     override func mouseDown(with event:NSEvent) {
         guard photoSize.width>0 else { return }
+        dragging=true
+        setHover(nil)
         if event.clickCount==2 { toggleZoom(); return }
         start=convert(event.locationInWindow,from:nil)
         draggingSeparator=mode==2 && (zoom==1 || abs(start.x-line.frame.minX)<24)
         if draggingSeparator { mouseDragged(with:event) }
     }
     override func mouseDragged(with event:NSEvent) {
+        guard dragging else { return }
         let p=convert(event.locationInWindow,from:nil)
         if draggingSeparator {
             let r=imageRect.intersection(bounds)
@@ -146,6 +291,7 @@ final class Canvas: Surface {
     }
     override func draggingEntered(_ sender:NSDraggingInfo) -> NSDragOperation {
         guard !rawFiles(sender).isEmpty else { return [] }
+        setHover(nil)
         stroke(Palette.active,2)
         return .copy
     }

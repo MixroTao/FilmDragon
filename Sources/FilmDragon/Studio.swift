@@ -121,8 +121,20 @@ final class Workspace:Surface,NSUserInterfaceValidations {
     override func layout() { super.layout(); arrange() }
 }
 
+final class StudioWindow:NSWindow {
+    weak var canvas:Canvas?
+    override func sendEvent(_ event:NSEvent) {
+        super.sendEvent(event)
+        // AppKit routes ordinary mouse movement to the first responder. Keep
+        // the loupe following the pointer even when an inspector field has focus.
+        guard event.type == .mouseMoved,isKeyWindow,let canvas else { return }
+        let point=canvas.convert(event.locationInWindow,from:nil)
+        canvas.setHover(canvas.bounds.contains(point) ? point:nil)
+    }
+}
+
 final class Studio:NSObject,NSWindowDelegate {
-    let window:NSWindow
+    let window:StudioWindow
     let root=Workspace(color:Palette.back)
     let canvas=Canvas()
     let inspector=Inspector()
@@ -179,7 +191,7 @@ final class Studio:NSObject,NSWindowDelegate {
     init(engine:Renderer) {
         renderer=engine
         defaults.output.delivery = .appleHEIC
-        window=NSWindow(contentRect:NSRect(x:0,y:0,width:1290,height:845),
+        window=StudioWindow(contentRect:NSRect(x:0,y:0,width:1290,height:845),
                         styleMask:[.titled,.resizable,.closable,.miniaturizable,.fullSizeContentView],
                         backing:.buffered,defer:false)
         super.init()
@@ -188,6 +200,8 @@ final class Studio:NSObject,NSWindowDelegate {
         window.titlebarAppearsTransparent=true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground=false
+        window.canvas=canvas
+        window.acceptsMouseMovedEvents=true
         window.title="FilmDragon"
         window.isReleasedWhenClosed=false
         window.delegate=self
@@ -369,6 +383,10 @@ final class Studio:NSObject,NSWindowDelegate {
         }
     }
     func windowDidChangeScreen(_ notification:Notification) { refreshScreen() }
+    func windowDidResignKey(_ notification:Notification) { canvas.endHover() }
+    func windowDidBecomeKey(_ notification:Notification) {
+        canvas.setHover(canvas.convert(window.mouseLocationOutsideOfEventStream,from:nil))
+    }
     func windowShouldClose(_ sender:NSWindow)->Bool {
         if batch != nil { window.miniaturize(nil); return false }
         return true
