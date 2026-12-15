@@ -5,6 +5,17 @@ import FilmCore
 
 @MainActor
 final class HeaderTests:XCTestCase {
+    func testLoupeIconHasTwoHollowRings() async throws {
+        _=NSApplication.shared
+        let image=loupeIcon()
+        XCTAssertEqual(image.size,NSSize(width:12,height:12))
+        let bitmap=try XCTUnwrap(NSBitmapImageRep(data:try XCTUnwrap(image.tiffRepresentation)))
+        let y=bitmap.pixelsHigh/2
+        let row=(0..<bitmap.pixelsWide).map { (bitmap.colorAt(x:$0,y:y)?.alphaComponent ?? 0)>0.5 }
+        XCTAssertFalse(row[bitmap.pixelsWide/2])
+        XCTAssertEqual(row.split(separator:false).count,4)
+    }
+
     func testLoupeShortcutAndButtonsAreIndependentOfGlobalZoom() async throws {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())
@@ -25,6 +36,7 @@ final class HeaderTests:XCTestCase {
             studio.arrange()
             XCTAssertFalse(studio.zoomButton.isHidden || studio.loupeButton.isHidden)
             XCTAssertLessThan(studio.zoomButton.frame.maxX,studio.loupeButton.frame.minX)
+            XCTAssertEqual(studio.loupeButton.frame.midX-studio.zoomButton.frame.midX,25)
             XCTAssertFalse(studio.loupeButton.selected)
             try pressZ()
             try pressZ(repeating:true)

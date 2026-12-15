@@ -62,6 +62,20 @@ func symbol(_ name:String,_ size:CGFloat=14,_ weight:NSFont.Weight = .medium) ->
         NSImage.SymbolConfiguration(pointSize:size,weight:weight))
 }
 
+func loupeIcon() -> NSImage {
+    let image=NSImage(size:NSSize(width:12,height:12),flipped:false) { rect in
+        NSColor.white.setStroke()
+        for inset:CGFloat in [0.5,2.5] {
+            let ring=NSBezierPath(ovalIn:rect.insetBy(dx:inset,dy:inset))
+            ring.lineWidth=1
+            ring.stroke()
+        }
+        return true
+    }
+    image.isTemplate=true
+    return image
+}
+
 final class Button: NSButton {
     enum Style { case primary, raised, plain, subtle }
     private let handler: () -> Void

@@ -165,7 +165,7 @@ final class Studio:NSObject,NSWindowDelegate {
     lazy var mode=NSSegmentedControl(labels:["HDR","SDR",L("Compare")],trackingMode:.selectOne,target:self,action:#selector(changeMode))
     lazy var exportButton=Button(L("Export"),"square.and.arrow.up",.primary) { [weak self] in self?.export() }
     lazy var zoomButton=Button("","plus.magnifyingglass",.plain) { [weak self] in self?.canvas.toggleZoom() }
-    lazy var loupeButton=Button("","circle",.plain) { [weak self] in self?.canvas.toggleLoupe() }
+    lazy var loupeButton=Button("","",.plain) { [weak self] in self?.canvas.toggleLoupe() }
     lazy var sync=Button(L("Apply to all"),"square.stack.3d.up",.plain) { [weak self] in self?.syncAll() }
     lazy var browse=Button("","folder",.raised) { [weak self] in self?.chooseFolder() }
     lazy var clearFolder=Button("","xmark.circle",.plain) { [weak self] in self?.folder=nil }
@@ -258,7 +258,8 @@ final class Studio:NSObject,NSWindowDelegate {
         zoomButton.toolTip=L("Zoom · Fit, 100%, 200%")
         zoomButton.setAccessibilityLabel(zoomButton.toolTip)
         zoomButton.font = .monospacedDigitSystemFont(ofSize:10.5,weight:.medium)
-        loupeButton.image=symbol("circle",11,.semibold)
+        loupeButton.image=loupeIcon()
+        loupeButton.imagePosition = .imageOnly
         loupeButton.toolTip=L("Loupe (Z)")
         loupeButton.setAccessibilityLabel(loupeButton.toolTip)
         canvas.loupeChanged={ [weak self] enabled in
@@ -322,9 +323,9 @@ final class Studio:NSObject,NSWindowDelegate {
         place(loading,left-30,top+12,16,16)
         place(status,0,h-bottom-strip-readout,left,readout)
         place(screen,12,4,204,17)
-        let zoomWidth:CGFloat=canvas.zoom == .fit ? 26:60
-        place(loupeButton,left-32,0,26,24)
-        place(zoomButton,loupeButton.frame.minX-2-zoomWidth,0,zoomWidth,24)
+        let zoomWidth:CGFloat=canvas.zoom == .fit ? 24:60
+        place(loupeButton,left-31,0,24,24)
+        place(zoomButton,loupeButton.frame.minX-1-zoomWidth,0,zoomWidth,24)
         let textStart:CGFloat=inspector.pro ? 220:12
         place(detail,textStart,4,zoomButton.frame.minX-textStart-5,17)
         filmstrip.isHidden=shots.isEmpty
