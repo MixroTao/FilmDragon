@@ -27,6 +27,25 @@ public enum ColorMath {
         return width / pow(pow(width / (1 - threshold), RGB(repeating: 1.2)) - 1, RGB(repeating: 1/1.2))
     }()
 
+    // Linear Display P3, after ACES reference gamut compression. Constrain
+    // negative excursions before PQ encoding, then roll off highlight chroma
+    // at fixed luminance. The parametric Metal path uses the same equations.
+    private static func displayChroma(_ rgb:RGB) -> RGB {
+        let y=dot(rgb,RGB(0.22897456,0.69173852,0.07928691))
+        guard y>0 else { return .zero }
+        let distance=y+(-rgb).maxChannel
+        var color=rgb
+        if distance>0.90*y {
+            let excess=distance-0.90*y
+            let mapped=0.90*y+0.10*y*excess/(0.10*y+excess)
+            color=y+(rgb-y)*(mapped/distance)
+        }
+        let saturation=1+(-color).maxChannel/color.maxChannel
+        let t=min(1,max(0,(saturation-0.35)/0.55))
+        let weight=0.46*t*t*(3-2*t)*y/(y+0.5)
+        return color+(y-color)*weight
+    }
+
     static func p3(_ input: RGB, _ gamut: Gamut) -> RGB {
         let rgb = simd_min(input.positive, RGB(repeating:maxSignal))
         let result: RGB
@@ -39,7 +58,7 @@ public enum ColorMath {
             let d = (a - scene) / a
             let delta = (d - threshold).positive
             let factor = pow(1 + pow(delta / slope, RGB(repeating:1.2)), RGB(repeating:1/1.2))
-            result = ap1ToP3 * (scene + a * (delta - delta / factor))
+            result = displayChroma(ap1ToP3 * (scene + a * (delta - delta / factor)))
         }
         return simd_min(result.positive, RGB(repeating:maxSignal))
     }

@@ -9,10 +9,26 @@ enum Shaders {
     constant float upper = 10000.f / 203.f;
     constant float offset = 1.f / 1024.f;
     inline float mx(float3 x) { return max(max(x.r,x.g),x.b); }
+    // Project extreme camera colors toward the neutral axis at constant Y.
+    // A smooth knee leaves ordinary colors unchanged. Unlike per-channel
+    // clamping it keeps the hue direction and a gradient beyond the boundary.
+    inline float3 fitChroma(float3 rgb, float y, float knee) {
+        if (y<=0.f) return 0.f;
+        float distance=y+mx(-rgb);
+        float start=knee*y;
+        if (distance<=start) return rgb;
+        float room=y-start;
+        float excess=distance-start;
+        float mapped=start+room*excess/(room+excess);
+        return y+(rgb-y)*(mapped/distance);
+    }
+    inline float3 cameraColor(float3 rgb) {
+        return fitChroma(rgb,dot(rgb,float3(.26270021f,.67799807f,.05930172f)),.78f);
+    }
     // ITU-R BT.2100-3 Table 4. Input is exposure-adjusted scene light,
     // output is linear display light relative to 203 nit. No PQ coding here.
     inline float3 referenceOOTF(float3 scene, float sceneWhite) {
-        float3 e=saturate(scene*sceneWhite);
+        float3 e=saturate(cameraColor(scene)*sceneWhite);
         float3 v=select(267.84f*e,1.099f*pow(59.5208f*e,float3(.45f))-.099f,e>.0003024f);
         return (100.f/white)*pow(v,float3(2.4f));
     }
@@ -49,9 +65,16 @@ enum Shaders {
         float3 d = max((ac-a)/ac - float3(0.815f,0.803f,0.880f),0.f);
         float3 factor = pow(1.f+pow(d/slope,float3(1.2f)),float3(1.f/1.2f));
         a += ac*(d-d/factor);
-        return float3(dot(a,float3(1.37921413,-0.30886414,-0.07034998)),
+        float3 color=float3(dot(a,float3(1.37921413,-0.30886414,-0.07034998)),
                       dot(a,float3(-0.06933486,1.08229675,-0.01296189)),
                       dot(a,float3(-0.00215901,-0.04545932,1.04761833)));
+        // Keep in sync with ColorMath.displayChroma for the 97³ table.
+        float y=dot(color,float3(.22897456f,.69173852f,.07928691f));
+        if (y<=0.f) return 0.f;
+        color=fitChroma(color,y,.90f);
+        float saturation=1.f+mx(-color)/mx(color);
+        float weight=.46f*smoothstep(.35f,.90f,saturation)*y/(y+.5f);
+        return mix(color,float3(y),weight);
     }
     inline float3 makeSDR(float3 hdr, float4 tm, float4 flags) {
         float high = mx(hdr);
@@ -116,6 +139,14 @@ enum Shaders {
                       dot(e,float3(.01427,.08213,.90359)));
     }
     inline float3 sceneExposure(float3 rgb, constant float4* p, device const float3* sensor) {
+        // Condition the camera signal before CAT16 and the spectral lookup.
+        // This runs in the same place with or without halation and grain.
+        rgb=cameraColor(rgb);
+        // Deep in the film shoulder a clipped channel can produce a false
+        // colored rim. Fade the chroma of extreme lights before upsampling.
+        float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
+        float v=max(0.f,y-2.f);
+        rgb=mix(rgb,float3(y),.8f*v*v/(v*v+36.f));
         float3 xyz=float3(dot(p[1].xyz,rgb),dot(p[2].xyz,rgb),dot(p[3].xyz,rgb));
         return exposeFilm(sensor,xyz);
     }

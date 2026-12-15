@@ -297,6 +297,60 @@ func filmBalance(_ engine:Renderer) throws {
     }
     print("Neutral ramp · max RGB spread / Y",worst,"· textured highlights",textured)
 }
+func highlightColor(_ engine:Renderer) throws {
+    func luma(_ v:RGB) -> Float { v.x*0.22897456+v.y*0.69173852+v.z*0.07928691 }
+    let lights=try engine.target(width:513,height:4) { x,row in
+        let t=Float(x)/512
+        switch row {
+        case 0: return RGB(4,2.4,-0.4+1.6*t) // crosses the spectral table boundary
+        case 1: return RGB(1,0.38,0.88)*(0.05+4*t)
+        case 2: return RGB(0.45,0.82,1.6)*(0.05+4*t)
+        default: return RGB(repeating:4*t)
+        }
+    }
+    var r=Recipe()
+    r.film.texture.halation=false
+    r.film.texture.grain=false
+    r.develop.useOOTF=false
+    for pipeline in Pipeline.allCases {
+        r.output.pipeline=pipeline
+        r.output.gamut = .clip
+        let plain=try engine.develop(lights,recipe:r)
+        r.output.gamut = .compress
+        let soft=try engine.develop(lights,recipe:r)
+        for row in 1...2 {
+            let a=plain.hdrValue(x:400,y:row), b=soft.hdrValue(x:400,y:row)
+            // The chosen samples are inside both gamuts and below the AP1 knee.
+            try check(abs(luma(a)-luma(b))<0.005,"P3 chroma changed luminance")
+            try check(b.max()-b.min() < (a.max()-a.min())*0.9,"highlight saturation")
+            let da=(a-luma(a))/(a.max()-a.min()), db=(b-luma(b))/(b.max()-b.min())
+            try check(distance(da,db)<0.005,"highlight hue")
+        }
+    }
+    r.develop.useOOTF=true
+    for stock in ["","kodak_vision3_250d","fujifilm_provia_100f"] {
+        r.film.enabled = !stock.isEmpty
+        if r.film.enabled { r.film.stockID=stock }
+        r.output.pipeline = .parametric
+        let analytic=try engine.develop(lights,recipe:r)
+        r.output.pipeline = .lut
+        let lut=try engine.develop(lights,recipe:r)
+        for row in 0...3 {
+            var prior=analytic.hdrValue(x:0,y:row)
+            for x in 1...512 {
+                let v=analytic.hdrValue(x:x,y:row)
+                try check(v.min()>=0 && v.max().isFinite,"invalid light sample")
+                try check(distance(v,lut.hdrValue(x:x,y:row))<0.015*max(0.1,v.max()),"light LUT mismatch")
+                try check(distance(v,prior)<0.05,"discontinuous highlight gradient")
+                if row==3 { try check(v.max()-v.min()<0.003,"neutral highlight tint") }
+                prior=v
+            }
+        }
+        try check(distance(analytic.hdrValue(x:0,y:0),analytic.hdrValue(x:120,y:0))>0.003,
+                  "out-of-gamut gradient flattened")
+    }
+}
+
 func displayContrast(_ engine:Renderer) throws {
     let samples:[Float]=[0,0.001,0.01,0.05,0.18,0.5,1,2,3,4,8,16,32,64]
     // Independent tabulation of the reference PQ OOTF anchored to 203 cd/m².
@@ -609,6 +663,7 @@ do {
     let engine=try Renderer()
     print(engine.deviceName)
     try displayContrast(engine)
+    try highlightColor(engine)
     try sharing(engine)
     try filmBalance(engine)
     try texture(engine)
