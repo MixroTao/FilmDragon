@@ -22,42 +22,36 @@ final class PhotoLoupe:Surface {
     private let aperture=Surface(color:Palette.back)
     let hdr=imageLayer(hdr:true),sdr=imageLayer(hdr:false)
     private let wipe=CALayer()
-    private static let diameter:CGFloat=184
-    private static let magnification:CGFloat=2
+    private let glass:NSView
+    private let readout=label("",10.5,.white,.medium,mono:true,align:.center)
+    private(set) var diameter:CGFloat=184
+    private(set) var magnification:CGFloat=2
 
     init() {
+        if #available(macOS 26.0,*) {
+            let view=NSGlassEffectView(frame:.zero)
+            view.style = .clear
+            glass=view
+        } else {
+            let view=NSVisualEffectView(frame:.zero)
+            view.material = .hudWindow
+            view.blendingMode = .withinWindow
+            view.state = .active
+            view.wantsLayer=true
+            view.layer?.masksToBounds=true
+            view.layer?.borderColor=NSColor.white.withAlphaComponent(0.55).cgColor
+            view.layer?.borderWidth=1
+            glass=view
+        }
         super.init(color:.clear)
-        let d=Self.diameter
-        frame.size=CGSize(width:d,height:d)
         isHidden=true
         setAccessibilityElement(false)
         layer?.shadowColor=NSColor.black.cgColor
         layer?.shadowOpacity=0.38
         layer?.shadowRadius=10
         layer?.shadowOffset=CGSize(width:0,height:-3)
-        layer?.shadowPath=CGPath(ellipseIn:bounds,transform:nil)
-        let glass:NSView
-        if #available(macOS 26.0,*) {
-            let view=NSGlassEffectView(frame:bounds)
-            view.style = .clear
-            view.cornerRadius=d/2
-            glass=view
-        } else {
-            let view=NSVisualEffectView(frame:bounds)
-            view.material = .hudWindow
-            view.blendingMode = .withinWindow
-            view.state = .active
-            view.wantsLayer=true
-            view.layer?.cornerRadius=d/2
-            view.layer?.masksToBounds=true
-            view.layer?.borderColor=NSColor.white.withAlphaComponent(0.55).cgColor
-            view.layer?.borderWidth=1
-            glass=view
-        }
         addSubview(glass)
         // The opaque aperture sits above the glass so only the rim refracts light.
-        aperture.frame=bounds.insetBy(dx:8,dy:8)
-        aperture.layer?.cornerRadius=aperture.bounds.width/2
         aperture.layer?.masksToBounds=true
         aperture.layer?.contentsFormat = .RGBA16Float
         aperture.stroke(NSColor.white.withAlphaComponent(0.36),0.75)
@@ -65,18 +59,49 @@ final class PhotoLoupe:Surface {
         aperture.layer?.addSublayer(sdr)
         aperture.layer?.addSublayer(hdr)
         wipe.backgroundColor=NSColor.white.cgColor
+        readout.wantsLayer=true
+        readout.layer?.backgroundColor=NSColor.black.withAlphaComponent(0.65).cgColor
+        readout.layer?.cornerRadius=8
+        readout.isHidden=true
+        addSubview(readout)
+        resize(to:diameter)
     }
     required init?(coder:NSCoder) { fatalError() }
     override func hitTest(_ point:NSPoint) -> NSView? { nil }
 
+    private func resize(to size:CGFloat) {
+        frame.size=CGSize(width:size,height:size)
+        glass.frame=bounds
+        if #available(macOS 26.0,*),let view=glass as? NSGlassEffectView {
+            view.cornerRadius=size/2
+        } else { glass.layer?.cornerRadius=size/2 }
+        layer?.shadowPath=CGPath(ellipseIn:bounds,transform:nil)
+        aperture.frame=bounds.insetBy(dx:8,dy:8)
+        aperture.layer?.cornerRadius=aperture.bounds.width/2
+        readout.frame=CGRect(x:bounds.midX-22,y:size-34,width:44,height:16)
+    }
+    func adjustDiameter(_ delta:CGFloat) {
+        diameter=min(420,max(100,diameter+delta*0.16))
+    }
+    func adjustMagnification(_ delta:CGFloat) {
+        magnification=min(4,max(1,magnification*exp(delta*0.55)))
+        readout.stringValue="\(Int((magnification*100).rounded()))%"
+        readout.isHidden=false
+        NSObject.cancelPreviousPerformRequests(withTarget:self,selector:#selector(hideReadout),object:nil)
+        perform(#selector(hideReadout),with:nil,afterDelay:0.85,inModes:[.common])
+    }
+    @objc func hideReadout() { readout.isHidden=true }
+
     func display(at point:CGPoint,in canvas:CGRect,image:CGRect,mode:Int,divider:CGFloat) {
         // Keep the entire rim on screen even when inspecting a corner. The
         // center always samples the point under the cursor, including after pan.
-        let radius=Self.diameter/2
+        let size=min(diameter.rounded(),floor(min(canvas.width,canvas.height)))
+        if size != bounds.width { resize(to:size) }
+        let radius=size/2
         let x=min(canvas.maxX-radius,max(canvas.minX+radius,point.x))
         let y=min(canvas.maxY-radius,max(canvas.minY+radius,point.y))
         setFrameOrigin(CGPoint(x:round(x-radius),y:round(y-radius)))
-        let m=Self.magnification
+        let m=magnification
         let target=CGRect(x:aperture.bounds.midX+(image.minX-point.x)*m,
                           y:aperture.bounds.midY+(image.minY-point.y)*m,
                           width:image.width*m,height:image.height*m)
@@ -264,6 +289,7 @@ final class Canvas: Surface {
             NSCursor.arrow.set()
         }
         guard loupe.isHidden==show else { return }
+        if !show { loupe.hideReadout() }
         loupe.hdr.contents=show ? full.contents:nil
         loupe.sdr.contents=show ? base.contents:nil
         loupe.isHidden = !show
@@ -281,6 +307,28 @@ final class Canvas: Surface {
     }
     override func mouseEntered(with event:NSEvent) { setHover(convert(event.locationInWindow,from:nil)) }
     override func mouseExited(with event:NSEvent) { setHover(nil) }
+    private func loupePoint(_ event:NSEvent) -> CGPoint? {
+        guard loupeEnabled,!dragging,photoSize.width>0 else { return nil }
+        let point=convert(event.locationInWindow,from:nil)
+        return imageRect.intersection(bounds).contains(point) ? point:nil
+    }
+    override func scrollWheel(with event:NSEvent) {
+        guard let point=loupePoint(event),event.hasPreciseScrollingDeltas else {
+            super.scrollWheel(with:event)
+            return
+        }
+        // Only follow the fingers. Inertia after lifting them must not resize the lens.
+        guard event.momentumPhase.isEmpty,event.scrollingDeltaY != 0 else { return }
+        let sign:CGFloat=event.isDirectionInvertedFromDevice ? -1:1
+        loupe.adjustDiameter(sign*event.scrollingDeltaY)
+        setHover(point)
+    }
+    override func magnify(with event:NSEvent) {
+        guard let point=loupePoint(event) else { super.magnify(with:event); return }
+        guard event.magnification != 0 else { return }
+        loupe.adjustMagnification(event.magnification)
+        setHover(point)
+    }
     override func mouseUp(with event:NSEvent) {
         dragging=false
         draggingSeparator=false

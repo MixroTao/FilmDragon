@@ -2,6 +2,20 @@ import AppKit
 import XCTest
 @testable import FilmDragon
 
+final class TrackpadEvent:NSEvent {
+    var point=CGPoint.zero
+    var scroll:CGFloat=0
+    var pinch:CGFloat=0
+    var inverted=false
+    var momentum=false
+    override var locationInWindow:NSPoint { point }
+    override var hasPreciseScrollingDeltas:Bool { true }
+    override var scrollingDeltaY:CGFloat { scroll }
+    override var isDirectionInvertedFromDevice:Bool { inverted }
+    override var momentumPhase:NSEvent.Phase { momentum ? .changed:[] }
+    override var magnification:CGFloat { pinch }
+}
+
 @MainActor
 final class CanvasTests:XCTestCase {
     private func image() throws -> CGImage {
@@ -75,6 +89,52 @@ final class CanvasTests:XCTestCase {
         canvas.clear()
         XCTAssertTrue(lens.isHidden)
         XCTAssertNil(lens.sdr.contents)
+    }
+
+    func testTrackpadChangesDiameterAndMagnificationIndependently() async throws {
+        _=NSApplication.shared
+        let canvas=Canvas()
+        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:620,height:466),
+                            styleMask:.borderless,backing:.buffered,defer:false)
+        window.contentView=canvas
+        canvas.setImages(hdr:try image(),sdr:try image())
+        canvas.layoutSubtreeIfNeeded()
+        canvas.toggleLoupe()
+        let lens=canvas.loupe,event=TrackpadEvent()
+        event.point=canvas.convert(CGPoint(x:310,y:233),to:nil)
+        event.scroll=100
+        canvas.scrollWheel(with:event)
+        XCTAssertEqual(lens.frame.width,200)
+        XCTAssertEqual(lens.frame.height,200)
+        XCTAssertEqual(lens.magnification,2)
+        event.momentum=true
+        canvas.scrollWheel(with:event)
+        XCTAssertEqual(lens.diameter,200)
+        event.momentum=false
+        event.inverted=true
+        canvas.scrollWheel(with:event)
+        XCTAssertEqual(lens.diameter,184)
+        event.pinch=0.1
+        canvas.magnify(with:event)
+        XCTAssertEqual(lens.magnification,2.113,accuracy:0.001)
+        XCTAssertEqual(lens.frame.width,184)
+        for (value,expected) in [(10.0,4.0),(-10.0,1.0)] {
+            event.pinch=value
+            canvas.magnify(with:event)
+            XCTAssertEqual(lens.magnification,expected)
+            XCTAssertEqual(lens.hdr.frame.width,canvas.imageRect.width*expected)
+        }
+        event.scroll=10000
+        canvas.scrollWheel(with:event)
+        XCTAssertEqual(lens.frame.width,100)
+        event.scroll = -10000
+        canvas.scrollWheel(with:event)
+        XCTAssertEqual(lens.frame.width,420)
+        XCTAssertEqual(canvas.zoom,.fit)
+        canvas.toggleLoupe()
+        canvas.toggleLoupe()
+        XCTAssertEqual(lens.magnification,1)
+        XCTAssertEqual(lens.frame.width,420)
     }
 
     func testLoupeTracksSDRComparisonAndZoom() async throws {
