@@ -4,6 +4,23 @@ import ImageIO
 import Metal
 import Foundation
 import simd
+import UniformTypeIdentifiers
+
+public enum CameraRAW {
+    public static func accepts(_ url: URL) -> Bool {
+        guard url.isFileURL, !url.hasDirectoryPath,
+              let type=UTType(filenameExtension:url.pathExtension.lowercased()) else { return false }
+        return type.conforms(to:.rawImage)
+    }
+
+    // CIRAWFilter can also open rendered images with a misleading RAW extension.
+    public static func source(for url: URL) -> CGImageSource? {
+        guard accepts(url), let source=CGImageSourceCreateWithURL(url as CFURL,nil),
+              let id=CGImageSourceGetType(source) as String?,
+              UTType(id)?.conforms(to:.rawImage) == true else { return nil }
+        return source
+    }
+}
 
 public final class RawFrame {
     public let width, height: Int
@@ -61,8 +78,8 @@ public final class Renderer {
     public init() throws { gpu = try GPU() }
 
     private static func filter(_ url: URL) throws -> CIRAWFilter {
-        guard url.pathExtension.lowercased()=="dng", let raw=CIRAWFilter(imageURL:url) else {
-            throw DragonError("The system RAW decoder could not open this DNG.")
+        guard CameraRAW.source(for:url) != nil, let raw=CIRAWFilter(imageURL:url) else {
+            throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
         }
         return raw
     }
@@ -72,11 +89,13 @@ public final class Renderer {
         let swap = raw.orientation.rawValue >= 5
         let size = raw.nativeSize
         let tiff = raw.properties[kCGImagePropertyTIFFDictionary as String] as? [String:Any]
+        let model=(tiff?[kCGImagePropertyTIFFModel as String] as? String ?? "")
+            .trimmingCharacters(in:.whitespacesAndNewlines)
         var supported = false
         if #available(macOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
         return CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
                           temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
-                          camera:tiff?[kCGImagePropertyTIFFModel as String] as? String ?? "DNG",
+                          camera:model.isEmpty ? url.pathExtension.uppercased():model,
                           recoverySupported:supported)
     }
 

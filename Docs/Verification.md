@@ -2,6 +2,24 @@
 
 FilmDragon 1.2 在 Apple M1 Max、内置 Liquid Retina XDR 屏幕和 Xcode 26 环境测试。实际可用 EDR 余量会变化。以下结果来自像素读数和系统绘制接口，未使用亮度计，也没有在用户的 iPhone、小红书、Android 相册或 Lightroom 上实测。
 
+## 1.3 相机 RAW
+
+在 macOS 27.2.1 上，用 [raw.pixls.us](https://raw.pixls.us/) 的 CC0 实拍原片验证以下组合。编号对应样片库文件，实际支持范围随系统版本、机型和压缩方式变化。
+
+| 品牌 | 机型、格式和样片编号 |
+| --- | --- |
+| 佳能 | EOS 40D · CR2 (#2101)、EOS RP · CR3 (#4671) |
+| 索尼 | α7 III · 压缩 ARW (#2414) |
+| 尼康 | D750 · 无损压缩 NEF (#898)、COOLPIX P1000 · NRW (#3381) |
+| 富士 | X-T2 · 压缩 RAF (#865) |
+| 奥林巴斯 | E-3 · ORF (#1803) |
+| 松下 | DMC-LX7 · RW2 (#1773) |
+| 适马 | fp · DNG (#7273) |
+
+- 每张检查相机信息、白平衡调整和 8 组导出回读，共 72 组。覆盖无胶片、负片、反转片、全尺寸和缩图，以及 Ultra HDR JPEG、Apple HDR JPEG 和 Apple HDR HEIC。
+- AppKit 测试混合拖放、打开文件回调和重复导入，逐张检查预览。批量导出的 9 张 HEIC 长边均为 2048 像素，均可回读 ISO 单通道增益图。
+- 普通 PNG 单独拖入时不接受，混合拖入时忽略。将 PNG 改名为 NEF 后，解码入口按实际内容拒绝。
+
 ## 1.2 界面、文件名和图标
 
 - 在 1230 × 790 和 960 × 620 点的窗口检查简体中文及英文 AppKit 界面。打开胶片和高级输出后滚动到底，直方图的窗口坐标和内容保持不变。常驻滚动条占去 17 点时，各行跟随可用宽度从 314 收到 297 点。
@@ -18,7 +36,7 @@ FilmDragon 1.2 在 Apple M1 Max、内置 Liquid Retina XDR 屏幕和 Xcode 26 �
 
 ## 复现
 
-在仓库根目录运行 `swift run -c release DragonCheck`。附加 DNG 路径可验证系统解码、白平衡、全尺寸渲染和缩图。代码见 [Checks/main.swift](../Checks/main.swift)。测试图生成在 `.build/Verification`，该目录和本地交付的 `dist` 都不提交到 Git。
+在仓库根目录运行 `swift run -c release DragonCheck`。附加一个或多个相机 RAW 路径可验证系统解码、白平衡、全尺寸渲染和缩图。传入多个文件时按序号和原始文件名分目录保存结果。代码见 [Checks/main.swift](../Checks/main.swift)。测试图生成在 `.build/Verification`，该目录和本地交付的 `dist` 都不提交到 Git。
 
 本次原片为 raw.pixls.us 的 [SIGMA fp 14 bit DNG，CC0](https://raw.pixls.us/getfile.php/7273/nice/Sigma%20-%20fp%20-%2014bit%20%283%3A2%29.DNG)，SHA-256 为 `0844bcf23a49e21b5c2f8489de55ce38fb7b594e3ed337d6b9af2dd9341354e9`。系统读取到 6000 × 4000、约 5486 K、基准曝光 +1 EV。界面测试覆盖导入、选择负片、分屏预览和实际写出。最后一次数值测试由同一套渲染与导出代码完成。
 

@@ -227,23 +227,23 @@ final class Studio:NSObject,NSWindowDelegate {
     }
     func choose() {
         let panel=NSOpenPanel()
-        panel.allowedContentTypes=[UTType(filenameExtension:"dng") ?? .rawImage]
+        panel.allowedContentTypes=[.rawImage]
         panel.allowsMultipleSelection=true
-        panel.prompt=L("Import DNG")
+        panel.prompt=L("Import RAW")
         panel.beginSheetModal(for:window) { [weak self] response in
             if response == .OK { self?.add(panel.urls) }
         }
     }
     func add(_ urls:[URL]) {
-        let valid=urls.map(\.standardizedFileURL).filter { $0.pathExtension.lowercased()=="dng" }
-        guard let first=valid.first else { alert(L("Select one or more DNG files.")); return }
+        let valid=urls.map(\.standardizedFileURL).filter(CameraRAW.accepts)
+        guard let first=valid.first else { alert(L("Select one or more RAW files.")); return }
         var existing=Set(shots.map(\.url))
         for url in valid where existing.insert(url).inserted {
             let shot=Shot(url,defaults)
             shots.append(shot)
             thumbs.addOperation { [weak self,weak shot] in
                 autoreleasepool {
-                    guard let s=CGImageSourceCreateWithURL(url as CFURL,nil) else { return }
+                    guard let s=CameraRAW.source(for:url) else { return }
                     let options:[CFString:Any]=[kCGImageSourceThumbnailMaxPixelSize:200,
                         kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceCreateThumbnailFromImageIfAbsent:true]
                     let thumb=CGImageSourceCreateThumbnailAtIndex(s,0,options as CFDictionary)

@@ -5,7 +5,7 @@ import Foundation
 import ImageIO
 
 // Runs the real Metal kernels, the JPEG writer and the OS HDR decoder.
-// Test targets are synthetic linear values. An optional DNG exercises Camera RAW.
+// Test targets are synthetic linear values. Optional camera files exercise the native RAW decoder.
 typealias RGB = SIMD3<Float>
 func check(_ ok: @autoclosure () -> Bool,_ message:String) throws {
     if !ok() { throw DragonError("FAIL · "+message) }
@@ -508,8 +508,28 @@ func resizing(_ engine:Renderer) throws {
     }
 }
 
-func camera(_ engine:Renderer,_ url:URL) throws {
+func cameraFormats() throws {
+    for ext in ["DNG","cr2","Cr3","CRW","ARW","SR2","SRF","NEF","nrw","RAF","ORF","RW2"] {
+        try check(CameraRAW.accepts(out.appendingPathComponent("image."+ext)),"RAW type "+ext)
+    }
+    for name in ["image.jpg","image.heic","image.tiff","image.png","image.NEF.txt","image","image.unknown"] {
+        try check(!CameraRAW.accepts(out.appendingPathComponent(name)),"non-RAW type "+name)
+    }
+    try check(!CameraRAW.accepts(out.appendingPathComponent("folder.ARW",isDirectory:true)),"RAW directory")
+    try check(!CameraRAW.accepts(URL(string:"https://example.org/file.CR3")!),"remote URL")
+
+    let fake=out.appendingPathComponent(UUID().uuidString+".NEF")
+    defer { try? FileManager.default.removeItem(at:fake) }
+    try context.writePNGRepresentation(of:CIImage.white.cropped(to:CGRect(x:0,y:0,width:8,height:8)),
+        to:fake,format:.RGBA8,colorSpace:CGColorSpace(name:CGColorSpace.sRGB)!)
+    let info=try? Renderer.inspect(fake)
+    try check(info == nil,"renamed PNG accepted as RAW")
+}
+
+func camera(_ engine:Renderer,_ url:URL,into directory:URL) throws {
+    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
     let info=try Renderer.inspect(url)
+    try check(!info.camera.isEmpty && info.camera==info.camera.trimmingCharacters(in:.whitespacesAndNewlines),"camera name")
     print("Camera RAW",info)
     var r=Recipe()
     try autoreleasepool {
@@ -540,7 +560,7 @@ func camera(_ engine:Renderer,_ url:URL) throws {
             let expected=r.output.dimensions(width:info.width,height:info.height)
             try check(expected==(frame.width,frame.height),"camera output size")
             let encoded=try engine.encode(frame)
-            let file=out.appendingPathComponent(name+r.output.delivery.suffix)
+            let file=directory.appendingPathComponent(name+r.output.delivery.suffix)
             try encoded.write(to:file,overwrite:true)
             let t=ProcessInfo.processInfo.systemUptime-start
             let image=try read(encoded.data,frame.width,frame.height,options:r.output)
@@ -567,6 +587,7 @@ do {
     try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
     try math()
     try exportNames()
+    try cameraFormats()
     let engine=try Renderer()
     print(engine.deviceName)
     try displayContrast(engine)
@@ -575,6 +596,11 @@ do {
     try texture(engine)
     try synthetic(engine)
     try resizing(engine)
-    if let path=CommandLine.arguments.dropFirst().first { try camera(engine,URL(fileURLWithPath:path)) }
+    let inputs=CommandLine.arguments.dropFirst()
+    for (index,path) in inputs.enumerated() {
+        let url=URL(fileURLWithPath:path)
+        let directory=inputs.count==1 ? out:out.appendingPathComponent("\(index+1)-"+url.lastPathComponent)
+        try autoreleasepool { try camera(engine,url,into:directory) }
+    }
     print("PASS")
 } catch { print(error.localizedDescription); exit(1) }

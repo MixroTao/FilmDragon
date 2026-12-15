@@ -9,7 +9,7 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>FilmDragon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.2.1</string>
+    <key>CFBundleShortVersionString</key><string>1.3.0</string>
     <key>CFBundleVersion</key><string>4</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
@@ -17,10 +17,10 @@
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleDocumentTypes</key><array>
         <dict>
-            <key>CFBundleTypeName</key><string>Digital Negative</string>
+            <key>CFBundleTypeName</key><string>Camera RAW</string>
             <key>CFBundleTypeRole</key><string>Viewer</string>
             <key>LSHandlerRank</key><string>Alternate</string>
-            <key>LSItemContentTypes</key><array><string>com.adobe.raw-image</string></array>
+            <key>LSItemContentTypes</key><array><string>public.camera-raw-image</string></array>
         </dict>
     </array>
 </dict>

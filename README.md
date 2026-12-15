@@ -12,7 +12,9 @@
 
 # FilmDragon
 
-将相机 DNG 转换为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。界面采用 Swift 和 AppKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
+将相机 RAW 转换为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。界面采用 Swift 和 AppKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
+
+可直接导入佳能 CR2 / CR3、索尼 ARW、尼康 NEF / NRW、富士 RAF、松下 RW2、奥林巴斯 ORF 和 DNG 等格式。具体机型和压缩方式取决于系统 RAW 解码器，可查阅 Apple 的 [macOS 26](https://support.apple.com/zh-cn/122870) 和 [macOS 15](https://support.apple.com/zh-cn/120534) 支持列表。
 
 ## 许可
 
@@ -20,14 +22,14 @@
 
 ## 开始使用
 
-1. 需要 macOS 15 或以上版本和支持 Metal 的 Mac。打开本地 DMG，将 FilmDragon 拖到“应用程序”。从源码安装请先[构建](#构建和验证)。启动后拖入 DNG 或按 ⌘O。相机支持情况取决于系统 RAW 解码器。
+1. 需要 macOS 15 或以上版本和支持 Metal 的 Mac。打开本地 DMG，将 FilmDragon 拖到“应用程序”。从源码安装请先[构建](#构建和验证)。启动后拖入 RAW 或按 ⌘O，可混合导入不同相机的原片。
 2. 在 **01** 调整曝光、色温、色调。默认沿用拍摄白平衡和相机基准曝光。支持高光恢复的解码器可在 macOS 26 及以上手动开关。无胶片时自动应用一次 BT.2100 OOTF。
 3. **02** 默认关闭胶片。启用后跳过 RAW 的 OOTF，默认选用 Kodak Vision3 250D 和完整 ACES 2 HDR，峰值 1000 nit。反转片自动绕过 ADX10 和 ACES 输出变换。负片和反转片默认开启 **校正中性灰偏色**，按曝光量补偿各款胶片的灰阶色偏，关闭可查看原始响应。光晕和颗粒各自有开关与强度，默认随胶片启用。**胶片质感** 中直接调整画幅、反射半径、乳剂散射和颗粒面积。
 4. 在 **03 → 照片尺寸** 横排按钮中选择 **原图**、**2048**、**3072**、**4096** 或 **自定义**。自定义会点亮长边滑条与像素框，初次选择为 2048 px。可直接键入整数，按回车确认。切回预设再选自定义会恢复本次会话的上次输入。横图按宽、竖图按高等比例缩小，短边四舍五入到至少 1 px，小图保持原尺寸。6000 × 4000 设长边 2048 后会输出 2048 × 1365。右侧显示当前照片的预计尺寸。**增益图缩小倍数** 只控制第二层分辨率。
 5. ⌘1、⌘2、⌘3 分别显示 HDR、SDR、左右对照。拖动分割线比较两层，⌘0 在适合画布和 2× 之间切换。预览时按选定格式在内存中编码，再由系统回读 HDR 和 SDR。预览始终按导出尺寸校样。选择原图时从完整分辨率显影，选择缩图时按设定的长边输出。大尺寸照片的调节响应可能稍慢。
 6. ⌘E 在只选中一张时导出全部，在多选时只导出选中的照片。⇧⌘E 只导出当前照片。默认写在原片旁。⇧⌘O 指定文件夹，⌘L 查看日志。默认跳过同名文件。取消批量导出时，正在编码的文件会完成写入。
 
-每张照片独立保存本次会话的 RAW 和胶片参数。可用“应用到全部”同步。输出参数对整批生效。应用会记住选定的输出目录，关闭应用后不保留照片列表和调色参数。源 DNG 只读，导出不复制原片 EXIF 或 GPS。
+每张照片独立保存本次会话的 RAW 和胶片参数。可用“应用到全部”同步。输出参数对整批生效。应用会记住选定的输出目录，关闭应用后不保留照片列表和调色参数。RAW 原片只读，导出不复制原片 EXIF 或 GPS。
 
 ## 自动文件名
 
@@ -92,7 +94,7 @@ HDR 漫射白固定为 203 nit，默认文件余量为 1000 ÷ 203 ≈ 4.93×。
 ```sh
 Packaging/build.sh
 swift run -c release DragonCheck
-swift run -c release DragonCheck /path/to/camera.dng
+swift run -c release DragonCheck /path/to/camera.dng /path/to/photo.CR3 /path/to/photo.ARW /path/to/photo.NEF
 ```
 
 构建脚本输出支持 Apple 芯片和 Intel 的通用应用，校验中英文资源、许可、光谱及 ACES 表格。使用本地临时签名，未经 Apple 公证，其他 Mac 可能在首次打开时拦截。Swift Package 用于独立运行检查，完整的图标、菜单本地化和文件关联由 Xcode 工程打包。检查程序需要 Metal，测试文件写到 `.build/Verification`。应用可离线运行，不需要另外安装 Python、OCIO、libultrahdr 或 Metal 编译工具包。

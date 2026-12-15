@@ -13,7 +13,7 @@ final class Application:NSObject,NSApplicationDelegate {
             let editor=try Studio(engine:Renderer())
             studio=editor
             editor.window.makeKeyAndOrderFront(nil)
-            let args=CommandLine.arguments.dropFirst().filter { $0.lowercased().hasSuffix(".dng") }.map { URL(fileURLWithPath:$0) }
+            let args=CommandLine.arguments.dropFirst().map { URL(fileURLWithPath:$0) }.filter(CameraRAW.accepts)
             if !startup.isEmpty || !args.isEmpty { editor.add(startup+args) }
             NSApp.activate(ignoringOtherApps:true)
         } catch {
@@ -59,7 +59,7 @@ final class Application:NSObject,NSApplicationDelegate {
         entry(app,L("Hide FilmDragon"),"h",#selector(NSApplication.hide(_:)))
         entry(app,L("Quit FilmDragon"),"q",#selector(NSApplication.terminate(_:)))
         let file=sub(L("File"))
-        entry(file,L("Import DNG")+"…","o",#selector(open))
+        entry(file,L("Import RAW")+"…","o",#selector(open))
         entry(file,L("Choose output folder")+"…","o",#selector(folder),[.command,.shift])
         entry(file,L("Remove selected"),"\u{8}",#selector(remove),[])
         entry(file,L("Clear filmstrip"),"\u{8}",#selector(clear),[.command,.shift])

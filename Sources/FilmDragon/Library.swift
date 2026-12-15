@@ -71,7 +71,7 @@ final class Filmstrip:Surface {
         scroll.documentView=strip
         addSubview(scroll)
         addSubview(add); addSubview(remove); addSubview(clear)
-        add.toolTip=L("Import DNG")
+        add.toolTip=L("Import RAW")
         remove.toolTip=L("Remove selected")
         clear.toolTip=L("Clear filmstrip")
     }

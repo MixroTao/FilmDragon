@@ -1,4 +1,4 @@
-# 从 DNG 到 HDR JPEG 和 HEIC 的曲线审计
+# 从相机 RAW 到 HDR JPEG 和 HEIC 的曲线审计
 
 **判断基准**　系统解码和白平衡之后，曝光增加 1 EV 应使进入显影或 OOTF 之前的线性值翻倍。无胶片时默认只做一次场景光到显示光的变换。开启负片时保留胶片的特性曲线，并按已选方案使用一次完整 ACES 2 HDR 输出变换。反转片直接读取正像透射色。SDR 底图单独生成，修改 SDR 设置不应改变压缩前的 HDR 主图。
 
@@ -19,7 +19,7 @@
 - [Renderer.swift](../Sources/FilmCore/Renderer.swift) 直接请求 `CIRAWFilter` 输出。`boostAmount`、`boostShadowAmount`、`shadowBias`、`extendedDynamicRangeAmount` 设为 0。支持时把 `localToneMapAmount` 和 `contrastAmount` 也设为 0，关闭系统 RAW 色域映射。没有自动提亮、二次阴影提升、额外高光压缩或相机 JPEG 风格曲线。Apple 的去马赛克、校正与相机配置文件仍由系统实现，不能逐项审计其内部处理。
 - 保留相机基准曝光，可在 RAW 选项取消。手动曝光在解码后只乘一次 `2^EV`。色温和色调写入 RAW 解码器。默认保持拍摄值。高光恢复仅在系统和机型支持时可控，重建已饱和通道可能改变局部颜色。所有通道都已饱和时，无法还原缺失的纹理。
 - Core Image 以扩展线性 BT.2020 运算，浮点输出关闭钳位。`extendedDynamicRangeAmount = 0` 关闭 RAW 的额外增强，浮点像素仍允许超过 1。[Apple 的 HDR 图像说明](https://developer.apple.com/videos/play/wwdc2023/10181/) 可用于理解扩展亮度、显示余量和处理空间。
-- 约定线性 1.0 对应 HDR 参考白 203 nit。它为相对亮度提供统一标尺，无法由一张 DNG 反推出拍摄现场的绝对亮度。
+- 约定线性 1.0 对应 HDR 参考白 203 nit。它为相对亮度提供统一标尺，无法由一张 RAW 原片反推出拍摄现场的绝对亮度。
 
 ### 无胶片的显示反差
 

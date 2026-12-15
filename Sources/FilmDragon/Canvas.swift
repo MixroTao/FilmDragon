@@ -1,5 +1,8 @@
 import AppKit
 import QuartzCore
+#if SWIFT_PACKAGE
+import FilmCore
+#endif
 
 final class Canvas: Surface {
     override var acceptsFirstResponder:Bool { true }
@@ -9,7 +12,7 @@ final class Canvas: Surface {
     private let full=CALayer(), base=CALayer(), wipe=CALayer(), line=CALayer()
     private let grab=NSImageView()
     private lazy var importButton:Button = {
-        let button=Button(L("Click or drag files to import DNG"),"",.primary) { [weak self] in self?.open() }
+        let button=Button(L("Click or drag files to import RAW"),"",.primary) { [weak self] in self?.open() }
         let textWidth=button.title.size(withAttributes:[.font:button.font ?? NSFont.systemFont(ofSize:12)]).width
         button.setFrameSize(NSSize(width:ceil(textWidth)+44,height:32))
         return button
@@ -136,16 +139,22 @@ final class Canvas: Surface {
         start=p
         needsLayout=true
     }
+    private func rawFiles(_ sender:NSDraggingInfo) -> [URL] {
+        let urls=sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],
+            options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
+        return urls.filter(CameraRAW.accepts)
+    }
     override func draggingEntered(_ sender:NSDraggingInfo) -> NSDragOperation {
+        guard !rawFiles(sender).isEmpty else { return [] }
         stroke(Palette.active,2)
         return .copy
     }
     override func draggingExited(_ sender:NSDraggingInfo?) { stroke(.clear,0) }
     override func performDragOperation(_ sender:NSDraggingInfo) -> Bool {
         stroke(.clear,0)
-        let urls=sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],
-            options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
+        let urls=rawFiles(sender)
+        guard !urls.isEmpty else { return false }
         receive(urls)
-        return !urls.isEmpty
+        return true
     }
 }

@@ -1310,19 +1310,19 @@
         }
       }
     },
-    "Click or drag files to import DNG": {
+    "Click or drag files to import RAW": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click or drag files to import DNG"
+            "value": "Click or drag files to import RAW"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击或拖动文件导入 DNG"
+            "value": "点击或拖动文件导入 RAW"
           }
         }
       }
@@ -1939,19 +1939,19 @@
         }
       }
     },
-    "Import DNG": {
+    "Import RAW": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import DNG"
+            "value": "Import RAW"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入 DNG"
+            "value": "导入 RAW"
           }
         }
       }
@@ -2619,19 +2619,19 @@
         }
       }
     },
-    "Select one or more DNG files.": {
+    "Select one or more RAW files.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select one or more DNG files."
+            "value": "Select one or more RAW files."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择一张或多张 DNG 照片。"
+            "value": "请选择一张或多张 RAW 照片。"
           }
         }
       }
@@ -3061,19 +3061,19 @@
         }
       }
     },
-    "The system RAW decoder could not open this DNG.": {
+    "Cannot decode RAW. Check the camera model, compression and file integrity.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The system RAW decoder could not open this DNG."
+            "value": "Cannot decode RAW. Check the camera model, compression and file integrity."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统 RAW 解码器无法读取这张 DNG。"
+            "value": "无法解码 RAW。请检查机型、压缩格式和文件完整性。"
           }
         }
       }
