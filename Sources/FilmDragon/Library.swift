@@ -78,6 +78,14 @@ final class Filmstrip:Surface {
     private let add:Button
     private let remove:Button
     private let clear:Button
+    var large=false {
+        didSet {
+            for (button,icon) in [(add,"plus"),(remove,"minus"),(clear,"trash")] {
+                button.image=symbol(icon,large ? 14:12)
+            }
+            needsLayout=true
+        }
+    }
     private var cards=[Thumb]()
     var selected: (Int,NSEvent.ModifierFlags)->Void = { _,_ in }
     init(plus:@escaping()->Void,minus:@escaping()->Void,reset:@escaping()->Void) {
@@ -99,10 +107,11 @@ final class Filmstrip:Surface {
     required init?(coder:NSCoder) { fatalError() }
     override func layout() {
         super.layout()
-        add.frame=NSRect(x:10,y:7,width:26,height:24)
-        remove.frame=NSRect(x:10,y:36,width:26,height:24)
+        let width:CGFloat=large ? 30:26
+        add.frame=NSRect(x:large ? 8:10,y:large ? 4:7,width:width,height:large ? 28:24)
+        remove.frame=NSRect(x:add.frame.minX,y:36,width:width,height:add.frame.height)
         scroll.frame=NSRect(x:47,y:5,width:max(0,bounds.width-88),height:60)
-        clear.frame=NSRect(x:bounds.width-34,y:20,width:26,height:27)
+        clear.frame=NSRect(x:bounds.width-width-8,y:large ? 18:20,width:width,height:large ? 32:27)
     }
     func reload(_ shots:[Shot],_ selection:Set<Int>,focus:Int) {
         cards.forEach { $0.removeFromSuperview() }

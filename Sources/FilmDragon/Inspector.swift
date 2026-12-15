@@ -12,7 +12,9 @@ final class Inspector: Surface {
     lazy var modes=NSSegmentedControl(labels:["Basic","Pro"],trackingMode:.selectOne,
                                                target:self,action:#selector(changeInspectorMode))
     private var pro:Bool { modes.selectedSegment==1 }
-    private var bodySize:CGFloat { pro ? 11.5:12.5 }
+    var basic:Bool { !pro }
+    var modeChanged:()->Void = {}
+    private var bodySize:CGFloat { pro ? 11.5:13 }
     private var row:CGFloat { pro ? 26:30 }
     private let viewport=NSScrollView()
     private let sheet=Surface(color:Palette.panel)
@@ -40,8 +42,6 @@ final class Inspector: Surface {
         put(scope,inset,28,span,64)
         modes.selectedSegment=0
         modes.segmentStyle = .rounded
-        modes.controlSize = .small
-        modes.font = .systemFont(ofSize:11.5,weight:.medium)
         modes.selectedSegmentBezelColor=Palette.active
         modes.setAccessibilityLabel(L("Inspector mode"))
         for i in 0...1 { modes.setWidth(54,forSegment:i) }
@@ -75,6 +75,7 @@ final class Inspector: Surface {
         }
         viewport.contentView.scroll(to:.zero)
         rebuild()
+        modeChanged()
     }
 
     func display(_ r:Recipe,_ info:CameraInfo?) {
@@ -116,7 +117,9 @@ final class Inspector: Surface {
         let button=Button("",icon,.plain) { [weak self] in if let self { action(self) } }
         button.setAccessibilityLabel(title)
         button.toolTip=title
-        sheet.put(button,inset+span-25,top+3,25,24).autoresizingMask = .minXMargin
+        if basic { button.image=symbol(icon,14) }
+        let width:CGFloat=pro ? 25:30
+        sheet.put(button,inset+span-width,top+3,width,pro ? 24:27).autoresizingMask = .minXMargin
     }
     private func hint(_ text:String) {
         let field=NSTextField(wrappingLabelWithString:text)
@@ -128,15 +131,15 @@ final class Inspector: Surface {
     }
     private func toggle(_ name:String,_ value:Bool,enabled:Bool=true,detail:String?=nil,readout:String?=nil,
                         tip:String?=nil,_ action:@escaping(Inspector,Bool)->Void) {
-        let title=sheet.put(label(name,bodySize,enabled ? Palette.text:Palette.quiet),inset,y+3,span-(readout == nil ? 35:130),19)
+        let title=sheet.put(label(name,bodySize,enabled ? Palette.text:Palette.quiet),inset,y+(pro ? 3:5),span-(readout == nil ? 48:130),19)
         title.autoresizingMask = .width
         if let detail {
-            let x=ceil(title.intrinsicContentSize.width)+6
-            title.frame.size.width=x-4
+            title.frame.size.width=ceil(title.intrinsicContentSize.width)+6
+            let x=title.frame.width+4
             title.autoresizingMask = .maxXMargin
             let note=label(detail,11,Palette.dim)
             if !enabled { note.alphaValue=0.67 }
-            sheet.put(note,inset+x,y+5,span-x-48,17).autoresizingMask = .width
+            sheet.put(note,inset+x,y+7,span-x-56,17).autoresizingMask = .width
         }
         if let readout {
             let field=label(readout,11,Palette.dim,.medium,mono:true,align:.right)
@@ -146,22 +149,27 @@ final class Inspector: Surface {
         control.setAccessibilityLabel(name)
         if let detail { control.setAccessibilityHelp(detail) }
         control.isEnabled=enabled
-        control.controlSize=pro ? .mini:.small
         title.toolTip=tip
         control.toolTip=tip
-        sheet.put(control,inset+span-35,y,34,22).autoresizingMask = .minXMargin
-        y+=pro ? 23:28
+        placeSwitch(control,at:y)
+        y+=pro ? 23:30
+    }
+    private func placeSwitch(_ control:Switch,at top:CGFloat) {
+        control.controlSize=pro ? .mini:.regular
+        let width=pro ? 34:max(44,ceil(control.intrinsicContentSize.width))
+        sheet.put(control,inset+span-width-1,top,width,pro ? 22:26).autoresizingMask = .minXMargin
     }
     private func menu(_ name:String,_ titles:[String],_ selected:Int,separators:IndexSet=[],enabled:Bool=true,tip:String?=nil,
                       _ action:@escaping(Inspector,Int)->Void) {
         let width:CGFloat = name.isEmpty ? 0:104
-        if width>0 { sheet.put(label(name,bodySize),inset,y+5,width-2,18).toolTip=tip }
+        if width>0 { sheet.put(label(name,bodySize),inset,y+(pro ? 5:6),width-2,18).toolTip=tip }
         let popup=Popup(titles,selected:selected,separators:separators) { [weak self] i in if let self { action(self,i) } }
         popup.isEnabled=enabled
+        popup.controlSize=pro ? .small:.regular
         popup.font = .systemFont(ofSize:bodySize)
         popup.setAccessibilityLabel(name.isEmpty ? L("Film stock"):name)
         popup.toolTip=tip
-        sheet.put(popup,inset+width-3,y,span-width+6,pro ? 24:27).autoresizingMask = .width
+        sheet.put(popup,inset+width-3,y,span-width+6,pro ? 24:30).autoresizingMask = .width
         y+=row+1
     }
     private func num(_ name:String,_ value:Float,_ range:ClosedRange<Float>,_ digits:Int=0,_ by:Float=1,
@@ -176,7 +184,7 @@ final class Inspector: Surface {
         }
         n.toolTip=tip
         n.isEnabled=enabled
-        sheet.put(n,inset,y,width,23).autoresizingMask = .width
+        sheet.put(n,inset,y,width,n.frame.height).autoresizingMask = .width
         if let reset {
             actionButton(reset.title,"arrow.counterclockwise",at:y-3) {
                 action($0,reset.value)
@@ -198,8 +206,9 @@ final class Inspector: Surface {
                 self?.recipe.develop.tint=nil
                 self?.update(true)
             }
-            asShot.font = .systemFont(ofSize:10.5,weight:.medium)
-            sheet.put(asShot,inset+span-124,top+3,95,24).autoresizingMask = .minXMargin
+            asShot.font = .systemFont(ofSize:pro ? 10.5:12,weight:.medium)
+            if basic { asShot.image=symbol("eyedropper.halffull",14) }
+            sheet.put(asShot,inset+span-130,top+3,95,pro ? 24:27).autoresizingMask = .minXMargin
         }
         let d=recipe.develop
         num(L("Exposure"),d.ev,-6...6,2,0.05,unit:"EV") { $0.recipe.develop.ev=$1 }
@@ -234,9 +243,8 @@ final class Inspector: Surface {
         let top=section("02",L("Film simulation"))
         let film=recipe.film
         let control=Switch(film.enabled) { [weak self] on in self?.recipe.film.enabled=on; self?.update(true) }
-        control.controlSize=pro ? .mini:.small
         control.setAccessibilityLabel(L("Film simulation"))
-        sheet.put(control,inset+span-35,top+5,34,22).autoresizingMask = .minXMargin
+        placeSwitch(control,at:top+(pro ? 5:4))
         guard film.enabled || !pro else { return }
         let films=Stock.bySpeed
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
@@ -295,11 +303,12 @@ final class Inspector: Surface {
                 popup.selectItem(at:formats.count)
                 popup.lastItem?.isHidden=true
             }
+            popup.controlSize = .regular
             popup.font = .systemFont(ofSize:bodySize)
             popup.isEnabled=recipe.film.enabled && t.enabled
             popup.setAccessibilityLabel(L("Format"))
-            sheet.put(label(L("Format"),bodySize,popup.isEnabled ? Palette.text:Palette.quiet),inset,y+5,102,18)
-            sheet.put(popup,inset+101,y,span-98,27).autoresizingMask = .width
+            sheet.put(label(L("Format"),bodySize,popup.isEnabled ? Palette.text:Palette.quiet),inset,y+6,102,18)
+            sheet.put(popup,inset+101,y,span-98,30).autoresizingMask = .width
             y+=row+1
             return
         }
@@ -518,13 +527,17 @@ private final class SizeOptions: Surface {
     var onChange: (Int?,Bool)->Void = { _,_ in }
     private let title=label(L("Photo size"))
     private var custom:Bool { choices.selectedSegment==customIndex }
-    var height:CGFloat { custom ? 74:46 }
-    private lazy var edge=Numeric(width:span,name:L("Long edge"),value:2048,range:256...8192,
-                                  log:true,unit:"px",typedRange:1...65535) { [weak self] v in
-        guard let self, self.choices.selectedSegment==self.customIndex else { return }
-        self.lastCustom=Int(v)
-        self.refresh(Int(v))
-        self.onChange(Int(v),false)
+    private var large=false
+    var height:CGFloat { (large ? 53:46)+(custom ? (large ? 31:28):0) }
+    private lazy var edge=makeEdge()
+    private func makeEdge() -> Numeric {
+        Numeric(width:span,name:L("Long edge"),value:2048,range:256...8192,
+                log:true,unit:"px",typedRange:1...65535,large:large) { [weak self] v in
+            guard let self, self.choices.selectedSegment==self.customIndex else { return }
+            self.lastCustom=Int(v)
+            self.refresh(Int(v))
+            self.onChange(Int(v),false)
+        }
     }
 
     init(width:CGFloat) {
@@ -555,8 +568,15 @@ private final class SizeOptions: Surface {
     required init?(coder:NSCoder) { fatalError() }
 
     func show(_ output:Output, _ info:CameraInfo?,large:Bool) {
-        choices.font = .monospacedDigitSystemFont(ofSize:large ? 12:11,weight:.medium)
-        title.font = .systemFont(ofSize:large ? 12.5:11.5)
+        if self.large != large {
+            self.large=large
+            edge.removeFromSuperview()
+            edge=makeEdge()
+        }
+        choices.controlSize=large ? .regular:.small
+        choices.frame.size.height=large ? 30:24
+        choices.font = .monospacedDigitSystemFont(ofSize:large ? 13:11,weight:.medium)
+        title.font = .systemFont(ofSize:large ? 13:11.5)
         camera=info
         if let value=output.longEdge {
             if let index=presets.firstIndex(of:value),
@@ -584,7 +604,7 @@ private final class SizeOptions: Surface {
             refreshDimensions(value)
             return
         }
-        if edge.superview==nil { put(edge,0,49,span,23).autoresizingMask = .width }
+        if edge.superview==nil { put(edge,0,large ? 55:49,bounds.width,edge.frame.height).autoresizingMask = .width }
         let original=camera.map { max($0.width,$0.height) }
         if let pixels=value ?? original { edge.set(Float(pixels)) }
         else { edge.showUnavailable() }

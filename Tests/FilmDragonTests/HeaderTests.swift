@@ -5,6 +5,26 @@ import FilmCore
 
 @MainActor
 final class HeaderTests:XCTestCase {
+    func testBasicControlSizingAndStableHeaderHeight() async throws {
+        _=NSApplication.shared
+        let studio=Studio(engine:try Renderer())
+        defer { studio.screenTimer?.invalidate(); studio.window.close() }
+        let picker=studio.inspector.modes
+        let basicHeight=studio.header.frame.height
+        let exportHeight=studio.exportButton.frame.height
+        let headerControls=[studio.mode,picker]
+        XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == .regular })
+        for index in [1,0] {
+            picker.selectedSegment=index
+            XCTAssertTrue(picker.sendAction(picker.action,to:picker.target))
+            studio.arrange()
+            XCTAssertEqual(studio.header.frame.height,basicHeight)
+            XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == (index==0 ? .regular:.small) })
+            XCTAssertEqual(studio.exportButton.frame.height==exportHeight,index==0)
+            XCTAssertLessThan(studio.reveal.frame.maxX,studio.exportButton.frame.minX)
+        }
+    }
+
     func testTitleLayout() async throws {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())
