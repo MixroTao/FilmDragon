@@ -11,7 +11,8 @@ final class Inspector: Surface {
     private let headerHeight:CGFloat=100
     lazy var modes=NSSegmentedControl(labels:["Basic","Pro"],trackingMode:.selectOne,
                                                target:self,action:#selector(changeInspectorMode))
-    private var pro:Bool { modes.selectedSegment==1 }
+    var pro:Bool { modes.selectedSegment==1 }
+    var modeChanged:()->Void = {}
     private var bodySize:CGFloat { pro ? 11.5:12.5 }
     private var row:CGFloat { pro ? 26:30 }
     private let viewport=NSScrollView()
@@ -75,6 +76,7 @@ final class Inspector: Surface {
         }
         viewport.contentView.scroll(to:.zero)
         rebuild()
+        modeChanged()
     }
 
     func display(_ r:Recipe,_ info:CameraInfo?) {

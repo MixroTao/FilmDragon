@@ -5,6 +5,38 @@ import FilmCore
 
 @MainActor
 final class HeaderTests:XCTestCase {
+    func testPreviewStatusFollowsModeWithoutRenderingAgain() async throws {
+        _=NSApplication.shared
+        let studio=Studio(engine:try Renderer())
+        defer { studio.screenTimer?.invalidate(); studio.window.close() }
+        studio.proofHeadroom=4.93
+        studio.refreshScreen()
+        var recipe=studio.defaults
+        studio.setPreviewStatus(recipe,width:3072,height:2048)
+        let picker=studio.inspector.modes
+        let ticket=studio.ticket
+        for index in [0,1,0] {
+            picker.selectedSegment=index
+            XCTAssertTrue(picker.sendAction(picker.action,to:picker.target))
+            XCTAssertEqual(studio.screen.isHidden,index==0)
+            XCTAssertEqual(studio.screen.stringValue.isEmpty,index==0)
+            XCTAssertEqual(studio.detail.toolTip,studio.detail.stringValue)
+            if index==0 {
+                XCTAssertEqual(studio.detail.stringValue,"Apple HDR HEIC    ·    3072 × 2048")
+            } else {
+                XCTAssertTrue(studio.detail.stringValue.contains("RAW · BT.2100 OOTF"))
+                XCTAssertTrue(studio.detail.stringValue.contains("203 nit"))
+            }
+            XCTAssertEqual(studio.ticket,ticket)
+        }
+        recipe.output.delivery = .ultraJPEG
+        recipe.film.enabled=true
+        studio.setPreviewStatus(recipe,width:1365,height:2048)
+        XCTAssertEqual(studio.detail.stringValue,recipe.output.delivery.rawValue+"    ·    1365 × 2048")
+        studio.refreshSelection()
+        XCTAssertTrue(studio.detail.stringValue.isEmpty)
+    }
+
     func testBasicControlSizingAndStableHeaderHeight() async throws {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())

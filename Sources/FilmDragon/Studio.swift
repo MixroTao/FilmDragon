@@ -137,6 +137,7 @@ final class Studio:NSObject,NSWindowDelegate {
     let caption=PhotoTitle()
     let screen=label("",10.5,Palette.dim,.medium,mono:true)
     let detail=label("",10.5,Palette.dim,.regular,mono:true,align:.right)
+    private var previewStatus:(basic:String,pro:String)?
     let count=label("",11,Palette.dim,.medium,mono:true)
     let outputName=label("",11.5,Palette.text,.medium,mono:true,align:.right)
     let folderName=label("",10.5,Palette.dim,align:.right)
@@ -262,6 +263,11 @@ final class Studio:NSObject,NSWindowDelegate {
             self.refreshPicks()
         }
         inspector.changed={ [weak self] in self?.edit($0) }
+        inspector.modeChanged={ [weak self] in
+            self?.refreshScreen()
+            self?.refreshStatus()
+            self?.root.needsLayout=true
+        }
         inspector.proofChanged={ [weak self] in self?.preview() }
         inspector.showNotes={ [weak self] in self?.notes() }
         let d=UserDefaults.standard
@@ -286,7 +292,8 @@ final class Studio:NSObject,NSWindowDelegate {
         place(loading,left-30,top+12,16,16)
         place(status,0,h-bottom-strip-readout,left,readout)
         place(screen,12,4,204,17)
-        place(detail,220,4,left-257,17)
+        if inspector.pro { place(detail,220,4,left-257,17) }
+        else { place(detail,12,4,left-24,17) }
         place(zoomButton,left-32,0,26,24)
         filmstrip.isHidden=shots.isEmpty
         place(filmstrip,0,h-bottom-strip,left,strip)
@@ -329,7 +336,27 @@ final class Studio:NSObject,NSWindowDelegate {
     }
     func windowDidEnterFullScreen(_ notification:Notification) { root.needsLayout=true }
     func windowDidExitFullScreen(_ notification:Notification) { root.needsLayout=true }
+    func setPreviewStatus(_ recipe:Recipe,width:Int,height:Int) {
+        let raw=recipe.develop.useOOTF ? "RAW · BT.2100 OOTF" : L("Linear RAW")
+        let route=recipe.film.enabled ? Stock.catalog.first { $0.id==recipe.film.stockID }?.name ?? "" : raw
+        let format=recipe.output.delivery.rawValue
+        let size="    ·    \(width) × \(height)"
+        previewStatus=(format+size,route+"    ·    "+format+"    ·    203 nit"+size)
+        refreshStatus()
+    }
+    private func refreshStatus() {
+        let value=inspector.pro ? previewStatus?.pro:previewStatus?.basic
+        detail.stringValue=value ?? ""
+        detail.toolTip=value
+        zoomButton.isHidden = !inspector.pro || shots.isEmpty
+    }
     func refreshScreen() {
+        screen.isHidden = !inspector.pro
+        guard inspector.pro else {
+            screen.stringValue=""
+            screen.toolTip=nil
+            return
+        }
         let room=window.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1
         if let content=proofHeadroom {
             screen.stringValue=fmt("Display %.2f× · File %.2f×",Double(room),Double(content))
@@ -478,11 +505,10 @@ final class Studio:NSObject,NSWindowDelegate {
         refreshPicks()
         inspector.display(recipe,currentShot?.info)
         mode.isEnabled = !shots.isEmpty
-        zoomButton.isHidden=shots.isEmpty
         sync.isHidden=shots.count<2 || batch != nil
         caption.show(currentShot?.url,currentShot?.info.map { $0.camera+"  ·  "+$0.dimensions } ?? "")
-        detail.stringValue=""
-        detail.toolTip=nil
+        previewStatus=nil
+        refreshStatus()
         if currentShot != nil { preview() }
     }
     func refreshOutputName() {
@@ -538,15 +564,13 @@ final class Studio:NSObject,NSWindowDelegate {
                     if shot.info==nil { shot.info=pic.info; self.inspector.display(self.recipe,pic.info) }
                     self.inspector.stats(pic.stats)
                     self.caption.show(shot.url,pic.info.camera+"  ·  "+pic.info.dimensions)
-                    let rawPath = r.develop.useOOTF ? "RAW · BT.2100 OOTF" : L("Linear RAW")
-                    let route = r.film.enabled ? Stock.catalog.first { $0.id==r.film.stockID }?.name ?? "" : rawPath
-                    let proofSize="    ·    \(pic.hdr.width) × \(pic.hdr.height)"
-                    self.detail.stringValue=route+"    ·    "+r.output.delivery.rawValue+"    ·    203 nit"+proofSize
-                    self.detail.toolTip=self.detail.stringValue
+                    self.setPreviewStatus(r,width:pic.hdr.width,height:pic.hdr.height)
                     shot.failed=false
                     if let reduced=thumbnail(pic.sdr) { shot.thumb=reduced }
                 case .failure(let error):
                     self.proofHeadroom=nil
+                    self.previewStatus=nil
+                    self.refreshStatus()
                     self.refreshScreen()
                     self.canvas.clear(error.localizedDescription)
                     shot.failed=true
