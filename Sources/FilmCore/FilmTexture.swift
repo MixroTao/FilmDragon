@@ -21,7 +21,7 @@ struct FilmLayers {
     let byDensity: MTLBuffer
 
     init(_ id:String, _ gpu:GPU) throws {
-        guard let stock=Stock.catalog.first(where:{ $0.id==id }), let profile=Profile.profiles[id],
+        guard let stock=ColorStock.catalog.first(where:{ $0.id==id }), let profile=Profile.profiles[id],
               profile.layers.count==256, profile.layers.allSatisfy({ $0.count==3 }) else {
             throw DragonError("Could not load the film emulsion layers.")
         }
@@ -78,21 +78,25 @@ struct TextureRenderer {
                 try gpu.schedule("filmExpose",count:count,on:cb) { e in
                     e.setBuffer(raw,offset:0,index:0)
                     e.setBuffer(a,offset:0,index:1)
-                    e.setBuffer(table.sensor,offset:0,index:2)
+                    e.setBuffer(table.color?.sensor ?? raw,offset:0,index:2)
                     params.withUnsafeBytes { e.setBytes($0.baseAddress!,length:$0.count,index:3) }
                 }
                 try scatter(cb,a,b,scratch,fx,pitch)
-                try reflect(cb,b,a,scratch,fx,pitch,table.layers)
+                try reflect(cb,b,a,scratch,fx,pitch,table.color?.layers)
             }
             try gpu.schedule("filmDensity",count:count,on:cb) { e in
                 e.setBuffer(fx.useHalation ? a:raw,offset:0,index:0)
                 e.setBuffer(b,offset:0,index:1)
-                e.setBuffer(table.curves,offset:0,index:2)
-                e.setBuffer(table.sensor,offset:0,index:3)
+                e.setBuffer(table.color?.curves ?? raw,offset:0,index:2)
+                e.setBuffer(table.color?.sensor ?? raw,offset:0,index:3)
                 params.withUnsafeBytes { e.setBytes($0.baseAddress!,length:$0.count,index:4) }
             }
             if fx.useGrain {
-                try grain(cb,b,a,scratch,fx,pitch,table.layers)
+                if let color=table.color {
+                    try grain(cb,b,a,scratch,fx,pitch,color.layers)
+                } else {
+                    try silverGrain(cb,b,a,scratch,fx,pitch)
+                }
             }
         }
         return fx.useGrain ? a:b
@@ -102,7 +106,7 @@ struct TextureRenderer {
     /// The second pass also combines the original or earlier lobes.
     private func blur(_ cb:MTLCommandBuffer, _ source:MTLBuffer, _ target:MTLBuffer, _ temp:MTLBuffer,
                       sigma:RGB, weight:RGB, original:RGB = .zero, add:Bool=false,
-                      reference:MTLBuffer?=nil, bias:RGB = .zero) throws {
+                      reference:MTLBuffer?=nil, unitVariance:Bool=false) throws {
         let n=Int((3*sigma.maxChannel).rounded())
         var taps=[RGB](repeating:.zero,count:n+1)
         for channel in 0..<3 {
@@ -119,7 +123,15 @@ struct TextureRenderer {
             }
             for i in 0...r { taps[i][channel]/=total }
         }
-        let coefficients=try gpu.upload([weight,original,bias]+taps)
+        // The RMS gain of a separable 2D blur on white noise equals the
+        // sum of squared 1D coefficients. Keep cloud size independent of RMS.
+        var gain=weight
+        if unitVariance {
+            var energy=taps[0]*taps[0]
+            for tap in taps.dropFirst() { energy+=2*tap*tap }
+            gain/=energy
+        }
+        let coefficients=try gpu.upload([gain,original]+taps)
         for axis in (n==0 ? 1:0)...1 {
             var shape=SIMD4<UInt32>(UInt32(width),UInt32(height),UInt32(n),UInt32(axis)+(add ? 2:0))
             try gpu.schedule("blurAxis",count:count,on:cb) { e in
@@ -147,16 +159,32 @@ struct TextureRenderer {
     }
 
     private func reflect(_ cb:MTLCommandBuffer, _ input:MTLBuffer, _ output:MTLBuffer, _ temp:MTLBuffer,
-                         _ fx:FilmTexture, _ pitch:Float, _ layers:FilmLayers) throws {
-        let total=layers.reflection*fx.halationStrength
+                         _ fx:FilmTexture, _ pitch:Float, _ layers:FilmLayers?) throws {
+        let total=(layers?.reflection ?? RGB(repeating:0.045))*fx.halationStrength
         let direct=1/(1+total)
-        let radius=layers.bounceRadius*fx.halationScale/pitch
+        let radius=(layers?.bounceRadius ?? 65)*fx.halationScale/pitch
         // Three reflections, rho = 0.5. Renormalizing keeps a flat field flat.
         for (i,w) in [Float(4)/7,Float(2)/7,Float(1)/7].enumerated() {
             let sigma=fx.halationStrength>0 ? radius*sqrtf(Float(i+1)):0
             try blur(cb,input,output,temp,sigma:RGB(repeating:sigma),weight:total*direct*w,
                      original:i==0 ? direct:.zero,add:i>0)
             if fx.halationStrength==0 { break }
+        }
+    }
+
+    private func silverGrain(_ cb:MTLCommandBuffer, _ density:MTLBuffer, _ output:MTLBuffer,
+                             _ temp:MTLBuffer, _ fx:FilmTexture, _ pitch:Float) throws {
+        try gpu.schedule("silverNoise",count:count,on:cb) { e in
+            e.setBuffer(output,offset:0,index:0)
+        }
+        let size=sqrtf(fx.grainArea/0.2)
+        let radii=RGB(hypotf(0.4,6.5*size/pitch),hypotf(0.3,2.4*size/pitch),0)
+        try blur(cb,output,output,temp,sigma:radii,weight:.one,unitVariance:true)
+        var strength=min(0.18,0.047*fx.grainStrength*sqrtf(size*35/fx.formatMM))
+        try gpu.schedule("silverGrain",count:count,on:cb) { e in
+            e.setBuffer(output,offset:0,index:0)
+            e.setBuffer(density,offset:0,index:1)
+            e.setBytes(&strength,length:4,index:2)
         }
     }
 

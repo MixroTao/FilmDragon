@@ -55,7 +55,7 @@ func row(_ image:CIImage,y:Int) -> [RGB] {
 }
 
 func math() throws {
-    try check(Stock.catalog.count==20 && Stock.catalog.filter{!$0.negative}.count==4,"film stock catalog")
+    try check(Stock.catalog.count==21 && Stock.catalog.filter(\.monochrome).count==1 && Stock.catalog.filter{!$0.negative}.count==4,"film stock catalog")
     for x in levels+[10,40] {
         try check(abs(ColorMath.fromPQ(ColorMath.pq(x))-x)<x*0.00015,"PQ round trip")
     }
@@ -90,6 +90,8 @@ func exportNames() throws {
         let name=r.exportName(for:source)
         try check(names.insert(name).inserted && !name.contains(" "),"ambiguous film tag \(name)")
     }
+    r.film.stockID=Stock.silverPush.id
+    try check(r.exportName(for:source)=="FP_01556_Silver-Push_monogainmap_uhdr.jpg","silver file name")
     r.film.stockID="fujifilm_provia_100f"
     r.output.mono=false
     r.output.delivery = .appleHEIC
@@ -268,8 +270,11 @@ func filmBalance(_ engine:Renderer) throws {
                 worst=max(worst,error)
             }
             let warm=frame.hdrValue(x:96,y:1)
-            try check(warm.x>warm.z*1.05,"intentional color lost · "+stock.name)
+            if stock.monochrome {
+                try check(spread(warm)<0.001,"black and white film tint")
+            } else { try check(warm.x>warm.z*1.05,"intentional color lost · "+stock.name) }
         }
+        if stock.monochrome { continue }
         if ["kodak_portra_160","fujifilm_c200"].contains(stock.id) {
             // Shift the ramp with the EV control and verify the exported
             // highlights after the system has reconstructed the gain map.
@@ -454,6 +459,51 @@ func sharing(_ engine: Renderer) throws {
         try check(worst<0.075,"compatibility round trip")
     }
 }
+func silverPush(_ engine:Renderer) throws {
+    let target=try engine.target(width:1024,height:128) { x,y in
+        if y<64 { return RGB(repeating:0.184*exp2f(Float(x/128-2))) }
+        let colors:[RGB]=[[1,0,0],[0,1,0],[0,0,1],[0.18,0.18,0.18]]
+        return colors[x/256]
+    }
+    var r=Recipe()
+    r.film.enabled=true
+    r.film.texture.halation=false
+    r.film.texture.grain=false
+    let vision=try engine.develop(target,recipe:r)
+    r.film.stockID=Stock.silverPush.id
+    let clean=try engine.develop(target,recipe:r)
+    func steps(_ f:Frame) -> [Float] { (0..<8).map { f.hdrValue(x:$0*128+64,y:32).y } }
+    let values=steps(clean), reference=steps(vision)
+    try check(values[1]<reference[1] && values[3]>reference[3],"silver contrast")
+    try check(values[5]>1 && zip(values,values.dropFirst()).allSatisfy(<),"silver highlight separation")
+    for pipeline in Pipeline.allCases {
+        r.output.pipeline=pipeline
+        r.film.texture=FilmTexture()
+        let frame=try engine.develop(target,recipe:r)
+        r.film.neutralBalance.toggle()
+        let repeatFrame=try engine.develop(target,recipe:r)
+        for x in 0..<1024 {
+            let color=frame.hdrValue(x:x,y:96)
+            try check(color.max()-color.min()<0.0001,"silver grain is not neutral")
+            try check(color==repeatFrame.hdrValue(x:x,y:96),"silver grain repeatability")
+        }
+        for delivery in Delivery.allCases {
+            r.output.delivery=delivery
+            r.output.mono=true
+            r.output.longEdge=768
+            let encoded=try engine.encode(engine.develop(target,recipe:r))
+            let decoded=try row(read(encoded.data,768,96,options:r.output.resolved),y:73)
+            for x in stride(from:48,to:768,by:96) {
+                let v=decoded[x]
+                try check(v.max()-v.min()<0.015*max(0.1,v.y),"encoded silver tint")
+            }
+            try check(decoded[720].y>1,"silver HDR output")
+        }
+        r.output.longEdge=nil
+    }
+    print("Silver Push · clean ramp",values)
+}
+
 func linkedFormat(_ engine:Renderer,_ id:String) throws {
     // Identical framing at three physical film sizes. Measure the extent of
     // back reflection and grain autocorrelation separately on the dark side.
@@ -713,6 +763,8 @@ do {
     try sharing(engine)
     try filmBalance(engine)
     try linkedFormat(engine,"kodak_vision3_250d")
+    try linkedFormat(engine,Stock.silverPush.id)
+    try silverPush(engine)
     try texture(engine)
     try synthetic(engine)
     try resizing(engine)

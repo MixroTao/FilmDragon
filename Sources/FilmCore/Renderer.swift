@@ -156,22 +156,23 @@ public final class Renderer {
         let fx=r.film.texture
         let spatial=film != nil && (fx.useHalation || fx.useGrain)
         let c=BaseCurve(o)
-        let m=film?.model
+        let colorFilm=film?.color
+        let m=colorFilm?.model
         let camera=(m?.camera ?? matrix_identity_float3x3).transpose
         let inhibition=m?.inhibitor ?? matrix_identity_float3x3
         let algorithm: Float = c.type == .reinhard ? 0 : (c.type == .clip ? 1 : 2)
         let matchEV = r.develop.matchPreview ? (input.camera?.previewEV ?? 0) : 0
         let params: [SIMD4<Float>] = [
-            .init(exp2f(r.develop.ev + matchEV), m == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
+            .init(exp2f(r.develop.ev + matchEV), film == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
             .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
             .init(c.white,c.c2,c.c3,algorithm),
             .init(o.pipeline == .lut ? 1:0, o.gamut == .compress ? 1:0, c.gray ? 1:0, c.mono ? 1:0),
             .init(ColorMath.slope,resizing ? 1:0),
             .init(inhibition[0],0),.init(inhibition[1],0),.init(inhibition[2],0),
-            .init(m?.negative == true ? 1:0, r.film.strictADX ? 1:0, film?.odt != nil ? 1:0, r.film.lightboxNits/referenceWhite),
+            .init(film?.negative == true ? 1:0, r.film.strictADX ? 1:0, film?.odt != nil ? 1:0, r.film.lightboxNits/referenceWhite),
             .init(Emulsion.firstExposure,Emulsion.samplesPerDecade,Float(m?.neutralGains.count ?? 0),
                   r.develop.useOOTF ? ColorMath.sceneWhite:0),
-            .init(spatial ? 1:0,fx.useHalation ? 1:0,0,0)
+            .init(spatial ? 1:0,fx.useHalation ? 1:0,film != nil && colorFilm == nil ? 1:0,0)
         ]
         let source: MTLBuffer
         if spatial, let film {
@@ -179,13 +180,13 @@ public final class Renderer {
         } else { source=input.linear }
         let full=try gpu.buffer(w*h*8), base=try gpu.buffer(size.width*size.height*4)
         try gpu.run("develop",count:w*h) { enc in
-            let buffers = [input.linear,full,base,film?.curves ?? input.linear,
-                           film?.scan ?? input.linear,gamut ?? input.linear,sdr ?? input.linear]
+            let buffers = [input.linear,full,base,colorFilm?.curves ?? input.linear,
+                           colorFilm?.scan ?? input.linear,gamut ?? input.linear,sdr ?? input.linear]
             for (i,b) in buffers.enumerated() { enc.setBuffer(b,offset:0,index:i) }
-            enc.setBuffer(film?.sensor ?? input.linear,offset:0,index:8)
+            enc.setBuffer(colorFilm?.sensor ?? input.linear,offset:0,index:8)
             enc.setBuffer(film?.odt ?? input.linear,offset:0,index:9)
             enc.setBuffer(source,offset:0,index:10)
-            enc.setBuffer(film?.neutralGains ?? input.linear,offset:0,index:11)
+            enc.setBuffer(colorFilm?.neutralGains ?? input.linear,offset:0,index:11)
             params.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:7) }
         }
         guard resizing else { return Frame(w,h,o,full,base) }

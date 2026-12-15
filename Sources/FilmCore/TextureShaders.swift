@@ -34,22 +34,22 @@ extension Shaders {
         int pos=vertical ? int(i/d.x):int(i%d.x);
         int n=vertical ? int(d.y):int(d.x);
         int radius=int(d.z);
-        float3 result=float3(input[i].rgb)*weights[3];
+        float3 result=float3(input[i].rgb)*weights[2];
         if(pos>=radius && pos+radius<n) {
             for(int j=1;j<=radius;j++) {
                 float3 pair=float3(input[i-j*step].rgb)+float3(input[i+j*step].rgb);
-                result+=weights[3+j]*pair;
+                result+=weights[2+j]*pair;
             }
         } else {
             int origin=int(i)-pos*step;
             for(int j=1;j<=radius;j++) {
                 int l=origin+reflectedIndex(pos-j,n)*step;
                 int h=origin+reflectedIndex(pos+j,n)*step;
-                result+=weights[3+j]*(float3(input[l].rgb)+float3(input[h].rgb));
+                result+=weights[2+j]*(float3(input[l].rgb)+float3(input[h].rgb));
             }
         }
         if(vertical) {
-            result=result*weights[0]+weights[2];
+            result*=weights[0];
             if(any(weights[1]!=0.f)) result+=weights[1]*float3(original[i].rgb);
             if((d.w&2)!=0) result+=float3(output[i].rgb);
         }
@@ -66,6 +66,21 @@ extension Shaders {
     }
     inline float gaussianSample(uint i,uint stream) {
         return sqrt(-2.f*log(uniformSample(i,stream)))*cos(6.283185307f*uniformSample(i,stream+1));
+    }
+    // Independent fine crystals and larger clumps share a single
+    // monochrome density field. Blur the fields before modulating density.
+    kernel void silverNoise(device half4* noise [[buffer(0)]], uint i [[thread_position_in_grid]]) {
+        noise[i]=half4(half(gaussianSample(i,24)),half(gaussianSample(i,26)),0.h,1.h);
+    }
+    kernel void silverGrain(device half4* noise [[buffer(0)]],
+                            device const half4* density [[buffer(1)]],
+                            constant float& strength [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+        float d=float(density[i].x);
+        float z=dot(float2(noise[i].xy),float2(0.8f,0.6f));
+        float amplitude=strength*smoothstep(0.f,0.48f,d)*(1.f-.8f*smoothstep(1.f,1.9f,d));
+        // Correct the mean shift through the exponential density inversion.
+        float silver=max(0.f,d+amplitude*(z-2.09326f*amplitude));
+        noise[i]=half4(half3(silver),1.h);
     }
     inline float developedParticles(float mu,uint i,uint stream) {
         // Thinning a Poisson population with a binomial development step

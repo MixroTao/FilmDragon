@@ -69,6 +69,40 @@
         }
       }
     },
+    "High contrast B&W": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High contrast B&W"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高反差黑白"
+          }
+        }
+      }
+    },
+    "Silver Push uses one monochrome density curve with a steep midsection and a gradual shoulder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silver Push uses one monochrome density curve with a steep midsection and a gradual shoulder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silver Push 使用一条黑白密度曲线，中间调反差较高，高光逐渐过渡。"
+          }
+        }
+      }
+    },
     "Film texture": {
       "extractionState": "manual",
       "localizations": {

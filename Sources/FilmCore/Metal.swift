@@ -24,7 +24,7 @@ final class GPU {
         let library = try device.makeLibrary(source:Shaders.source, options:options)
         var compiled: [String: MTLComputePipelineState] = [:]
         for key in ["develop","finishResize","ratios","extrema","packMap",
-                    "filmExpose","filmDensity","blurAxis","sampleLayer","grainResidual","microStructure","applyClumps"] {
+                    "filmExpose","filmDensity","blurAxis","sampleLayer","grainResidual","silverNoise","silverGrain","microStructure","applyClumps"] {
             guard let fn = library.makeFunction(name:key) else { throw DragonError("Could not load the Metal shader.") }
             compiled[key] = try device.makeComputePipelineState(function:fn)
         }
@@ -67,10 +67,15 @@ final class GPU {
 }
 
 struct FilmTable {
-    let model: Emulsion
-    let curves, scan, sensor: MTLBuffer
-    let odt, neutralGains: MTLBuffer?
-    let layers: FilmLayers
+    struct Color {
+        let model: Emulsion
+        let curves, scan, sensor: MTLBuffer
+        let neutralGains: MTLBuffer?
+        let layers: FilmLayers
+    }
+    let color: Color?
+    let odt: MTLBuffer?
+    var negative: Bool { color?.model.negative ?? true }
 }
 
 struct CurveKey: Hashable {
@@ -103,12 +108,17 @@ final class Tables {
         keyFilm.texture=FilmTexture()
         keyFilm.lightboxNits=500
         if r.film.enabled, film?.0 != keyFilm {
-            let m = try Emulsion(r.film)
-            let odt = r.film.fullACES && m.negative ? try gpu.upload(Cube(acesPeak:r.film.acesPeak).entries):nil
-            let gains = m.neutralGains.isEmpty ? nil : try gpu.upload(m.neutralGains)
-            film = (keyFilm,FilmTable(model:m,curves:try gpu.upload(m.curves),scan:try gpu.upload(m.scan.entries),
-                                    sensor:try gpu.upload(m.sensor),odt:odt,neutralGains:gains,
-                                    layers:try FilmLayers(keyFilm.stockID,gpu)))
+            var color:FilmTable.Color?
+            if keyFilm.stockID != Stock.silverPush.id {
+                let m = try Emulsion(r.film)
+                let gains = m.neutralGains.isEmpty ? nil : try gpu.upload(m.neutralGains)
+                color = FilmTable.Color(model:m,curves:try gpu.upload(m.curves),scan:try gpu.upload(m.scan.entries),
+                                        sensor:try gpu.upload(m.sensor),neutralGains:gains,
+                                        layers:try FilmLayers(keyFilm.stockID,gpu))
+            }
+            let useACES = keyFilm.fullACES && (color?.model.negative ?? true)
+            let odt = useACES ? try gpu.upload(Cube(acesPeak:keyFilm.acesPeak).entries):nil
+            film = (keyFilm,FilmTable(color:color,odt:odt))
         }
         let table = r.film.enabled ? film?.1 : nil
         let o = r.output

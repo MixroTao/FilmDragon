@@ -139,6 +139,10 @@ enum Shaders {
                       dot(e,float3(.01427,.08213,.90359)));
     }
     inline float3 sceneExposure(float3 rgb, constant float4* p, device const float3* sensor) {
+        if (p[12].z!=0.f) {
+            float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
+            return float3(max(0.f,y));
+        }
         // Condition the camera signal before CAT16 and the spectral lookup.
         // This runs in the same place with or without halation and grain.
         rgb=cameraColor(rgb);
@@ -151,6 +155,14 @@ enum Shaders {
         return exposeFilm(sensor,xyz);
     }
     inline float3 formDyes(float3 exposure, constant float4* p, device const float3* curves) {
+        if (p[12].z!=0.f) {
+            // Silver Push: one log exposure to printing-density response.
+            // Smoothly join a steep straight section to the toe and shoulder.
+            float d=.805f+.80f*log10(max(exposure.x,1e-10f)/.184f);
+            if (d<.48f) d=.48f*exp((d-.48f)/.48f);
+            if (d>1.05f) d=1.05f+1.2f*(1.f-exp((1.05f-d)/1.2f));
+            return float3(d);
+        }
         float3 idx=(log10(max(exposure,1e-10f))-p[0].z)*p[0].w;
         float3 first=density(curves,idx);
         float3 silver=p[10].x!=0 ? first:1.f-first;
@@ -182,14 +194,22 @@ enum Shaders {
         bool outputPQ = p[0].y != 0 && p[10].x != 0 && p[10].z != 0;
         if (p[0].y != 0) {
             float3 d=p[12].x!=0 ? float3(dyes[i].rgb) : formDyes(sceneExposure(scene,p,sensor),p,curves);
-            float3 measured=cube(scan,49,d);
+            bool silver=p[12].z!=0.f;
+            float3 measured=silver ? d:cube(scan,49,d);
             float3 balance=filmBalance(scene,p[11].xyz,gains);
             if(p[10].x!=0) {
-                float3 ap0=unbuildADX(measured,p[10].y!=0)*balance;
+                float3 ap0;
+                if (silver) {
+                    // Neutral-axis ADX10. No three-dye scan or channel offsets.
+                    float code=measured.x*500.f+95.f;
+                    if (p[10].y!=0.f) code=clamp(floor(code+.5f),0.f,1023.f);
+                    ap0=float3(exposureFromDensity((code-95.f)/500.f));
+                } else ap0=unbuildADX(measured,p[10].y!=0)*balance;
                 if(p[10].z!=0) scene=cube(odt,65,log2(1.f+ap0*1024.f)/18.f);
                 else scene=float3(dot(ap0,float3(1.49040952,-.26617092,-.22423860)),
                                   dot(ap0,float3(-.08016750,1.18216712,-.10199962)),
                                   dot(ap0,float3(.00322763,-.03477648,1.03154884)));
+                if (silver) scene=scene.ggg;
             } else scene=measured*balance*p[10].w;
         } else if (p[11].w>0.f) scene=referenceOOTF(scene,p[11].w);
         float4 flags = p[5];

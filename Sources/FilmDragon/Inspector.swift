@@ -184,7 +184,11 @@ final class Inspector: Surface {
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
         let i=films.firstIndex(where:{$0.id==film.stockID}) ?? 0
         let negative=films[i].negative
-        menu("",films.map { $0.name+"   ·   "+($0.negative ? L("Negative"):L("Reversal")) },i) {
+        let titles=films.map { stock in
+            let type=stock.monochrome ? L("High contrast B&W") : (stock.negative ? L("Negative"):L("Reversal"))
+            return stock.name+"   ·   "+type
+        }
+        menu("",titles,i) {
             $0.recipe.film.stockID=films[$1].id; $0.update(true)
         }
         if negative {
@@ -203,7 +207,9 @@ final class Inspector: Surface {
             num(L("Light box"),film.lightboxNits,203...4000,unit:"nit",
                 tip:L("D50 transmission scan. No ADX10 or ACES output transform.")) { $0.recipe.film.lightboxNits=$1 }
         }
-        toggle(L("Balance neutral gray"),film.neutralBalance) { $0.recipe.film.neutralBalance=$1; $0.update() }
+        if !films[i].monochrome {
+            toggle(L("Balance neutral gray"),film.neutralBalance) { $0.recipe.film.neutralBalance=$1; $0.update() }
+        }
         divider(5)
         textureControls()
     }

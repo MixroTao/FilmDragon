@@ -5,15 +5,28 @@ public struct Stock: Decodable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let negative: Bool
+    public var monochrome: Bool { id == Self.silverPush.id }
+
+    public static let silverPush=Stock(id:"filmdragon_silver_push",name:"Silver Push",negative:true)
+    public static let catalog = ColorStock.catalog.map {
+        Stock(id:$0.id,name:$0.name,negative:$0.negative)
+    } + [silverPush]
+}
+
+// Only the color stocks require measured spectral and dye tables.
+struct ColorStock: Decodable {
+    let id: String
+    let name: String
+    let negative: Bool
     let camera: [RGB]
     let sensorIndex: Int
     let sensorGray: RGB
     let minimum, maximum: Float
     let curves, dyes, weights, scanMatrix: [RGB]
 
-    public static let catalog: [Stock] = {
+    static let catalog: [ColorStock] = {
         guard let data = try? Data(contentsOf:Assets.directory.appendingPathComponent("Stocks.json")),
-              let list = try? JSONDecoder().decode([Stock].self, from:data) else { return [] }
+              let list = try? JSONDecoder().decode([ColorStock].self, from:data) else { return [] }
         return list.filter { $0.curves.count == 256 && $0.dyes.count == 81 && $0.weights.count == 81 &&
             $0.camera.count == 3 && $0.scanMatrix.count == 3 && $0.maximum > $0.minimum }
     }()
@@ -78,7 +91,7 @@ struct Emulsion {
     static let firstExposure: Float = -4
     static let samplesPerDecade: Float = 256
 
-    private static func couplers(_ stock:Stock) -> simd_float3x3 {
+    private static func couplers(_ stock:ColorStock) -> simd_float3x3 {
         if stock.negative {
             return matrix([0.336,0.353,0.302],[0.154,0.319,0.353],[0.168,0.226,0.273])
         }
@@ -86,7 +99,7 @@ struct Emulsion {
         return matrix([0.12,0.12,0.06],[0.08,0.08,0.06],[0.06,0.06,0.06])*scale
     }
 
-    private static func calibrated(_ stock: Stock, maxima: RGB, coupling:simd_float3x3, scale:Float) -> [RGB] {
+    private static func calibrated(_ stock: ColorStock, maxima: RGB, coupling:simd_float3x3, scale:Float) -> [RGB] {
         let native=stock.curves
         let positions = native.enumerated().map { i,v -> RGB in
             let inhibition = coupling.transpose * (stock.negative ? v:maxima-v)
@@ -118,7 +131,7 @@ struct Emulsion {
     /// Scan a neutral ramp through the same two stages of DIR development
     /// as formDyes. The sensor table is linear along a fixed chromaticity.
     /// Each entry corrects channel ratios before the output transform.
-    private static func balance(_ stock: Stock, _ scan: Cube, _ adjusted: [RGB],
+    private static func balance(_ stock: ColorStock, _ scan: Cube, _ adjusted: [RGB],
                                 _ maxima: RGB, _ coupling: simd_float3x3, _ scale: Float,
                                 strict: Bool) -> [RGB] {
         let mid = (log10(stock.sensorGray) - stock.minimum) * scale
@@ -146,7 +159,7 @@ struct Emulsion {
     }
 
     init(_ film: Film) throws {
-        guard let stock = Stock.catalog.first(where: { $0.id == film.stockID })
+        guard let stock = ColorStock.catalog.first(where: { $0.id == film.stockID })
         else { throw DragonError("Could not load the selected film stock.") }
         let data=try Data(contentsOf:Assets.directory.appendingPathComponent("Spectral.rgb16f"),options:.mappedIfSafe)
         let count=192*192

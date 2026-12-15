@@ -23,7 +23,10 @@ extension Studio {
         else if Stock.catalog.first(where:{$0.id==r.film.stockID})?.negative == false {
             path=L("Reversal film has its own density response. Light box brightness scales the scan linearly.")
         } else {
-            path=L("The negative has a toe and shoulder. ADX10 decoding estimates scene exposure.") + " " +
+            let response = r.film.stockID==Stock.silverPush.id
+                ? L("Silver Push uses one monochrome density curve with a steep midsection and a gradual shoulder.")
+                : L("The negative has a toe and shoulder. ADX10 decoding estimates scene exposure.")
+            path=response + " " +
             (r.film.fullACES ? fmt("ACES 2 then maps to a %d nit display once.",r.film.acesPeak):L("The ACES display curve is off."))
         }
         var body=[
