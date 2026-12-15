@@ -26,7 +26,9 @@ public final class RawFrame {
     public let width, height: Int
     let linear: MTLBuffer
     public let camera: CameraInfo?
-    init(width: Int, height: Int, linear: MTLBuffer, camera: CameraInfo? = nil) {
+    let recoveryWhite:Float?
+    init(width: Int, height: Int, linear: MTLBuffer, camera: CameraInfo? = nil, recoveryWhite:Float? = nil) {
+        self.recoveryWhite=recoveryWhite
         self.camera=camera
         self.width=width
         self.height=height
@@ -142,7 +144,10 @@ public final class Renderer {
         _ = try task.waitUntilCompleted()
         let center=result.contents().assumingMemoryBound(to:HalfPixel.self)[(h/2)*w+w/2]
         guard center.w > 0, HalfBits.read(center.x).isFinite else { throw DragonError("The RAW decoder returned an empty frame. Check Metal and camera support.") }
-        return RawFrame(width:w,height:h,linear:result,camera:camera)
+        // Baseline is already present in the linear pixels. Only remove it
+        // for the clipping estimate, never for the actual image.
+        let white:Float? = camera.recoverySupported && d.recoverHighlights ? exp2f(raw.baselineExposure):nil
+        return RawFrame(width:w,height:h,linear:result,camera:camera,recoveryWhite:white)
     }
 
     public func develop(_ input: RawFrame, recipe: Recipe) throws -> Frame {
@@ -164,6 +169,23 @@ public final class Renderer {
         let inhibition=m?.inhibitor ?? matrix_identity_float3x3
         let algorithm: Float = c.type == .reinhard ? 0 : (c.type == .clip ? 1 : 2)
         let matchEV = r.develop.matchPreview ? (input.camera?.previewEV ?? 0) : 0
+        var highlightParams=SIMD4<Float>.zero
+        var highlights=input.linear
+        if film==nil, r.develop.recoverHighlights, let white=input.recoveryWhite, white.isFinite, white>0 {
+            // One extra row and column keep bilinear sampling valid at both borders.
+            let step=2*max(1,(max(w,h)+256)/512)
+            let columns=(w-1)/step+2, rows=(h-1)/step+2
+            var dims=SIMD4<UInt32>(UInt32(w),UInt32(h),UInt32(columns),UInt32(step))
+            var scale=1/white
+            highlights=try gpu.buffer(columns*rows*MemoryLayout<Float>.stride)
+            try gpu.run("highlightSupport",count:columns*rows) { enc in
+                enc.setBuffer(input.linear,offset:0,index:0)
+                enc.setBuffer(highlights,offset:0,index:1)
+                enc.setBytes(&dims,length:16,index:2)
+                enc.setBytes(&scale,length:4,index:3)
+            }
+            highlightParams = .init(Float(w),Float(columns),Float(step),scale)
+        }
         let params: [SIMD4<Float>] = [
             .init(exp2f(r.develop.ev + matchEV), film == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
             .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
@@ -174,7 +196,8 @@ public final class Renderer {
             .init(film?.negative == true ? 1:0, r.film.strictADX ? 1:0, film?.odt != nil ? 1:0, r.film.lightboxNits/referenceWhite),
             .init(Emulsion.firstExposure,Emulsion.samplesPerDecade,Float(m?.neutralGains.count ?? 0),
                   r.develop.useOOTF ? ColorMath.sceneWhite:0),
-            .init(spatial ? 1:0,fx.useHalation ? 1:0,film != nil && colorFilm == nil ? 1:0,0)
+            .init(spatial ? 1:0,fx.useHalation ? 1:0,film != nil && colorFilm == nil ? 1:0,0),
+            highlightParams
         ]
         let source: MTLBuffer
         if spatial, let film {
@@ -189,6 +212,7 @@ public final class Renderer {
             enc.setBuffer(film?.odt ?? input.linear,offset:0,index:9)
             enc.setBuffer(source,offset:0,index:10)
             enc.setBuffer(colorFilm?.neutralGains ?? input.linear,offset:0,index:11)
+            enc.setBuffer(highlights,offset:0,index:12)
             params.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:7) }
         }
         guard resizing || mtf else { return Frame(w,h,o,full,base) }
@@ -240,13 +264,13 @@ public final class Renderer {
     }
 
     /// Constructs a linear test target without passing through a camera profile.
-    public func target(width: Int, height: Int, sample: (Int, Int) -> SIMD3<Float>) throws -> RawFrame {
+    public func target(width: Int, height: Int, recoveryWhite:Float? = nil, sample: (Int, Int) -> SIMD3<Float>) throws -> RawFrame {
         let pixels = try gpu.buffer(width*height*8)
         let p = pixels.contents().assumingMemoryBound(to:HalfPixel.self)
         for y in 0..<height {
             for x in 0..<width { p[y*width+x] = sample(x,y).half }
         }
-        return RawFrame(width:width,height:height,linear:pixels)
+        return RawFrame(width:width,height:height,linear:pixels,recoveryWhite:recoveryWhite)
     }
 }
 

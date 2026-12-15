@@ -359,6 +359,52 @@ func highlightColor(_ engine:Renderer) throws {
     }
 }
 
+func recoveredHighlights(_ engine:Renderer) throws {
+    // A warm defocused light with an early red plateau, a green reversal
+    // and a blue cast at the core. Units are relative to camera baseline.
+    let ramp:[RGB]=[[0.4,0.29,0.08],[0.8,0.58,0.16],[1.13,0.84,0.23],
+                    [1.16,0.99,0.30],[1.15,0.96,0.55],[1.14,1.00,0.77],
+                    [1.12,1.06,0.97],[1.12,1.12,1.12],[1.18,1.17,1.27]]
+    func scene(_ white:Float?) throws -> RawFrame {
+        try engine.target(width:1025,height:97,recoveryWhite:white) { x,_ in
+            if x<474 { return ramp[3]*2 } // Same color far from any core.
+            if x<495 { return [0.45,0.32,0.2] }
+            if x==496 { return [2.4,0.02,1.5] } // saturated magenta
+            if x<500 { return [0.18,0.18,0.18] }
+            return ramp[min((x-500)/2,ramp.count-1)]*2
+        }
+    }
+    let light=try scene(2), uncalibrated=try scene(nil)
+    var r=Recipe()
+    r.develop.ev=1
+    for pipeline in Pipeline.allCases {
+        r.output.pipeline=pipeline
+        let fixed=try engine.develop(light,recipe:r)
+        let plain=try engine.develop(uncalibrated,recipe:r)
+        r.develop.recoverHighlights=false
+        let bypass=try engine.develop(light,recipe:r)
+        r.develop.recoverHighlights=true
+        for x in [40,490,496,498,506,522,1024] {
+            try check(plain.hdrValue(x:x,y:48)==bypass.hdrValue(x:x,y:48),"recovery bypass")
+            if x<500 {
+                try check(fixed.hdrValue(x:x,y:48)==plain.hdrValue(x:x,y:48),"unrelated light or midtone changed")
+            }
+        }
+        let values=ramp.indices.map { fixed.hdrValue(x:500+2*$0,y:48) }
+        let luma=values.map { $0.x*0.229+$0.y*0.692+$0.z*0.079 }
+        print("Recovered light",pipeline,luma)
+        try check(zip(luma,luma.dropFirst()).allSatisfy(<),"clipped light luminance reversal")
+        let center=values.last!
+        try check(center.y>4 && center.max()-center.min()<0.005,"colored or clipped core")
+        try check(values[2].x>values[2].y && values[2].y>values[2].z,"warm edge lost")
+    }
+    r.film.enabled=true
+    let film=try engine.develop(light,recipe:r), reference=try engine.develop(uncalibrated,recipe:r)
+    for x in 480...540 {
+        try check(film.hdrValue(x:x,y:48)==reference.hdrValue(x:x,y:48),"extra highlight recovery on film")
+    }
+}
+
 func displayContrast(_ engine:Renderer) throws {
     let samples:[Float]=[0,0.001,0.01,0.05,0.18,0.5,1,2,3,4,8,16,32,64]
     // Independent tabulation of the reference PQ OOTF anchored to 203 cd/m².
@@ -857,6 +903,7 @@ do {
     try filmMTF(engine)
     try displayContrast(engine)
     try highlightColor(engine)
+    try recoveredHighlights(engine)
     try sharing(engine)
     try filmBalance(engine)
     for enabled in [false,true] {

@@ -178,6 +178,53 @@ enum Shaders {
         int j=min(int(t),int(range.z)-2);
         return mix(gains[j],gains[j+1],t-float(j));
     }
+    // Estimate support for a blown white core on a coarse grid. Work in
+    // sensor-relative units, before preview matching or the user's EV gain.
+    kernel void highlightSupport(device const half4* raw [[buffer(0)]],
+                                 device float* grid [[buffer(1)]],
+                                 constant uint4& d [[buffer(2)]],
+                                 constant float& scale [[buffer(3)]],
+                                 uint i [[thread_position_in_grid]]) {
+        int2 center=int2(i%d.z,i/d.z)*int(d.w);
+        float mass=0.f;
+        for(int y=-16;y<=16;y++) {
+            for(int x=-16;x<=16;x++) {
+                int2 q=center+int2(x,y)*int(d.w/2);
+                float r2=float(x*x+y*y)/256.f;
+                if(r2>=1.f || any(q<0) || any(q>=int2(d.xy))) continue;
+                float3 c=float3(raw[q.y*d.x+q.x].rgb)*scale;
+                float low=-mx(-c);
+                if(low<=.85f) continue;
+                float whiteCore=smoothstep(.85f,1.08f,low)*smoothstep(.6f,.85f,low/mx(c));
+                mass+=whiteCore*(1.f-smoothstep(0.f,1.f,r2));
+            }
+        }
+        grid[i]=mass;
+    }
+    inline float3 recoverLight(float3 rgb, uint i, float4 d, device const float* grid) {
+        float mean=dot(rgb,float3(1.f/3.f));
+        float relative=mean*d.w;
+        if(relative<=.34f) return rgb;
+        uint w=uint(d.x), stride=uint(d.y);
+        float2 p=float2(i%w,i/w)/d.z;
+        uint2 cell=uint2(p);
+        uint j=cell.y*stride+cell.x;
+        float2 f=fract(p);
+        float nearCore=mix(mix(grid[j],grid[j+1],f.x),
+                           mix(grid[j+stride],grid[j+stride+1],f.x),f.y);
+        // A clipped channel can cause the raw decoder to reverse hue and
+        // luminance. Fall back to the channel mean as color becomes unreliable.
+        float lo=-mx(-rgb), hi=mx(rgb), middle=3.f*mean-hi-lo;
+        float balance=smoothstep(.03f,.18f,lo/hi)*smoothstep(.25f,.60f,middle/hi);
+        float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
+        if(y<=0.f) return rgb;
+        float confidence=1.f-smoothstep(.19f,.32f,abs(mean-y)/y);
+        float fade=smoothstep(4.f,22.f,nearCore)*smoothstep(.34f,1.10f,relative)*balance*confidence;
+        // Do not increase the brightness of a blue or magenta light. Retain
+        // some of the measured luma when a channel clips before the others.
+        float neutral=mix(y,min(y,mean),.75f);
+        return mix(rgb,float3(neutral),fade);
+    }
     kernel void develop(device const half4* input [[buffer(0)]],
                         device half4* hdr [[buffer(1)]],
                         device uchar4* base [[buffer(2)]],
@@ -189,8 +236,11 @@ enum Shaders {
                         device const float3* sensor [[buffer(8)]],
                         device const float3* odt [[buffer(9)]],
                         device const half4* dyes [[buffer(10)]],
-                        device const float3* gains [[buffer(11)]], uint i [[thread_position_in_grid]]) {
-        float3 scene = float3(input[i].rgb) * p[0].x;
+                        device const float3* gains [[buffer(11)]],
+                        device const float* highlights [[buffer(12)]], uint i [[thread_position_in_grid]]) {
+        float3 raw=float3(input[i].rgb);
+        if(p[13].w>0.f) raw=recoverLight(raw,i,p[13],highlights);
+        float3 scene=raw*p[0].x;
         bool outputPQ = p[0].y != 0 && p[10].x != 0 && p[10].z != 0;
         if (p[0].y != 0) {
             float3 d=p[12].x!=0 ? float3(dyes[i].rgb) : formDyes(sceneExposure(scene,p,sensor),p,curves);
