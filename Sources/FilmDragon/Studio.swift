@@ -222,6 +222,8 @@ final class Studio:NSObject,NSWindowDelegate {
         mode.segmentStyle = .rounded
         mode.selectedSegmentBezelColor=Palette.active
         mode.selectedSegment=0
+        mode.controlSize = .small
+        mode.font = .systemFont(ofSize:11.5,weight:.medium)
         mode.setAccessibilityLabel(L("Preview mode"))
         for i in 0...2 { mode.setWidth(i == 2 ? 78:49,forSegment:i) }
         outputName.setAccessibilityLabel(L("Output filename"))
@@ -236,7 +238,7 @@ final class Studio:NSObject,NSWindowDelegate {
         clearFolder.toolTip=L("Next to original")
         zoomButton.toolTip=L("Zoom 2× or fit")
         canvas.zoomChanged={ [weak self] zoom in
-            self?.zoomButton.image=symbol(zoom ? "minus.magnifyingglass":"plus.magnifyingglass",self?.inspector.basic==true ? 14:12)
+            self?.zoomButton.image=symbol(zoom ? "minus.magnifyingglass":"plus.magnifyingglass",12)
             self?.zoomButton.selected=zoom
         }
         for wheel in [indicator,loading] {
@@ -260,8 +262,6 @@ final class Studio:NSObject,NSWindowDelegate {
             self.refreshPicks()
         }
         inspector.changed={ [weak self] in self?.edit($0) }
-        inspector.modeChanged={ [weak self] in self?.sizeControls() }
-        sizeControls()
         inspector.proofChanged={ [weak self] in self?.preview() }
         inspector.showNotes={ [weak self] in self?.notes() }
         let d=UserDefaults.standard
@@ -269,25 +269,7 @@ final class Studio:NSObject,NSWindowDelegate {
             folder=URL(fileURLWithPath:path,isDirectory:true)
         }
     }
-    private func sizeControls() {
-        let basic=inspector.basic
-        for picker in [mode,inspector.modes] {
-            picker.controlSize=basic ? .regular:.small
-            picker.font = .systemFont(ofSize:basic ? 12.5:11.5,weight:.medium)
-        }
-        exportButton.font = .systemFont(ofSize:basic ? 13:12,weight:.semibold)
-        sync.font = .systemFont(ofSize:basic ? 12.5:11.5,weight:.medium)
-        for (button,icon) in [(exportButton,"square.and.arrow.up"),(sync,"square.stack.3d.up"),
-                              (browse,"folder"),(clearFolder,"xmark.circle"),(reveal,"folder.badge.magnifyingglass"),
-                              (logs,"list.bullet.rectangle"),(zoomButton,zoomButton.selected ? "minus.magnifyingglass":"plus.magnifyingglass")] {
-            button.image=symbol(icon,basic ? 14:12)
-        }
-        filmstrip.large=basic
-        canvas.sizeImportButton(large:basic)
-        root.needsLayout=true
-    }
     func arrange() {
-        let basic=inspector.basic
         let w=root.bounds.width,h=root.bounds.height
         let left=w-Inspector.width
         let top=arrangeHeader(width:w,fullscreen:window.styleMask.contains(.fullScreen))
@@ -305,22 +287,21 @@ final class Studio:NSObject,NSWindowDelegate {
         place(status,0,h-bottom-strip-readout,left,readout)
         place(screen,12,4,204,17)
         place(detail,220,4,left-257,17)
-        place(zoomButton,left-32,0,basic ? 30:26,24)
+        place(zoomButton,left-32,0,26,24)
         filmstrip.isHidden=shots.isEmpty
         place(filmstrip,0,h-bottom-strip,left,strip)
         place(count,batch == nil ? 14:36,15,201,18)
-        place(sync,223,basic ? 7:9,120,basic ? 32:27)
+        place(sync,223,9,120,27)
         place(indicator,13,15,16,16)
         place(progress,0,0,w,3)
         let nameX:CGFloat=shots.count>1 ? 350:244
         let nameWidth=max(0,w-316-nameX)
         place(outputName,nameX,6,nameWidth,18)
         place(folderName,nameX,outputName.stringValue.isEmpty ? 16:24,nameWidth,16)
-        let side:CGFloat=basic ? 32:26
-        place(clearFolder,w-313,(bottom-side)/2,basic ? 28:25,side)
-        place(browse,w-283,(bottom-side)/2,basic ? 32:30,side)
-        place(reveal,w-248,(bottom-side)/2,basic ? 32:30,side)
-        place(exportButton,w-208,basic ? 5:8,195,basic ? 36:30)
+        place(clearFolder,w-313,10,25,26)
+        place(browse,w-283,10,30,26)
+        place(reveal,w-248,10,30,26)
+        place(exportButton,w-208,8,195,30)
     }
     @discardableResult func arrangeHeader(width w:CGFloat,fullscreen:Bool) -> CGFloat {
         // Window buttons belong to AppKit's title bar, outside the flipped content view.
@@ -337,10 +318,9 @@ final class Studio:NSObject,NSWindowDelegate {
         }
         center(mark,start,23,23)
         center(title,start+27,85,18)
-        let height:CGFloat=inspector.basic ? 29:26
-        center(logs,w-40,30,height)
-        center(inspector.modes,logs.frame.minX-124,117,height)
-        center(mode,inspector.modes.frame.minX-192,185,height)
+        center(logs,w-40,30,26)
+        center(inspector.modes,logs.frame.minX-124,117,26)
+        center(mode,inspector.modes.frame.minX-192,185,26)
 
         let leading=title.frame.maxX+10, trailing=mode.frame.minX-12
         center(caption,leading,max(0,trailing-leading),h)

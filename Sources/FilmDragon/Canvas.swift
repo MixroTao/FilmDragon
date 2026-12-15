@@ -11,14 +11,12 @@ final class Canvas: Surface {
     var zoomChanged: (Bool)->Void = { _ in }
     private let full=CALayer(), base=CALayer(), wipe=CALayer(), line=CALayer()
     private let grab=NSImageView()
-    private lazy var importButton=Button(L("Click or drag files to import RAW"),"",.primary) { [weak self] in self?.open() }
-    func sizeImportButton(large:Bool) {
-        let font=NSFont.systemFont(ofSize:large ? 14:12,weight:.semibold)
-        importButton.font=font
-        let textWidth=importButton.title.size(withAttributes:[.font:font]).width
-        importButton.setFrameSize(NSSize(width:ceil(textWidth)+44,height:large ? 38:32))
-        needsLayout=true
-    }
+    private lazy var importButton:Button = {
+        let button=Button(L("Click or drag files to import RAW"),"",.primary) { [weak self] in self?.open() }
+        let textWidth=button.title.size(withAttributes:[.font:button.font ?? NSFont.systemFont(ofSize:12)]).width
+        button.setFrameSize(NSSize(width:ceil(textWidth)+44,height:32))
+        return button
+    }()
     private let hdrTag=label("HDR",11,.white,.bold,align:.center)
     private let sdrTag=label("SDR",11,.white,.bold,align:.center)
     private let placeholder=label("",13,Palette.dim,.medium,align:.center)

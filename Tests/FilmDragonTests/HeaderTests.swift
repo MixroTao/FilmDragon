@@ -11,16 +11,15 @@ final class HeaderTests:XCTestCase {
         defer { studio.screenTimer?.invalidate(); studio.window.close() }
         let picker=studio.inspector.modes
         let basicHeight=studio.header.frame.height
-        let exportHeight=studio.exportButton.frame.height
         let headerControls=[studio.mode,picker]
-        XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == .regular })
+        XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == .small })
         for index in [1,0] {
             picker.selectedSegment=index
             XCTAssertTrue(picker.sendAction(picker.action,to:picker.target))
             studio.arrange()
             XCTAssertEqual(studio.header.frame.height,basicHeight)
-            XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == (index==0 ? .regular:.small) })
-            XCTAssertEqual(studio.exportButton.frame.height==exportHeight,index==0)
+            XCTAssertTrue(headerControls.allSatisfy { $0.controlSize == .small })
+            XCTAssertEqual(studio.exportButton.frame.height,30)
             XCTAssertLessThan(studio.reveal.frame.maxX,studio.exportButton.frame.minX)
         }
     }

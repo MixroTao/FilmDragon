@@ -197,8 +197,7 @@ private final class AdjustmentCell: NSSliderCell {
         }
     }
     override func drawKnob(_ knobRect:NSRect) {
-        let radius:CGFloat=controlSize == .regular ? 6:5
-        let dot=NSRect(x:round(knobRect.midX)-radius,y:round(knobRect.midY)-radius,width:radius*2,height:radius*2)
+        let dot=NSRect(x:round(knobRect.midX)-5,y:round(knobRect.midY)-5,width:10,height:10)
         let path=NSBezierPath(ovalIn:dot)
         NSColor.black.withAlphaComponent(0.35).setStroke()
         path.lineWidth=2
@@ -240,13 +239,13 @@ final class Numeric: Surface, NSTextFieldDelegate {
         self.typedRange=typedRange ?? range
         self.handler=action
         super.init()
-        frame.size=NSSize(width:width,height:large ? 26:23)
-        if labelWidth>0 { put(label(name,large ? 13:11.5),0,large ? 5:3,labelWidth-1,18) }
+        frame.size=NSSize(width:width,height:23)
+        if labelWidth>0 { put(label(name,large ? 12.5:11.5),0,3,labelWidth-1,18) }
         let box=Surface(color:Palette.field,radius:4)
         let boxWidth:CGFloat=openRange || large || unit=="mm" ? 78:68
-        put(box,width-boxWidth,1,boxWidth,frame.height-2).autoresizingMask = .minXMargin
+        put(box,width-boxWidth,1,boxWidth,21).autoresizingMask = .minXMargin
         box.stroke(Palette.line)
-        entry.font = .monospacedDigitSystemFont(ofSize:large ? 12.5:11,weight:.medium)
+        entry.font = .monospacedDigitSystemFont(ofSize:large ? 12:11,weight:.medium)
         entry.isBezeled=false
         entry.drawsBackground=false
         entry.textColor=Palette.text
@@ -255,8 +254,8 @@ final class Numeric: Surface, NSTextFieldDelegate {
         entry.delegate=self
         entry.setAccessibilityLabel(name)
         let u:CGFloat=unit.isEmpty ? 0:(unit=="µm²" ? 27:(unit=="mm" ? 24:20))
-        box.put(entry,2,large ? 4:3,boxWidth-u-5,large ? 18:16)
-        if !unit.isEmpty { box.put(label(unit,large ? 10.5:10,Palette.dim),boxWidth-u,large ? 6:4,u,15) }
+        box.put(entry,2,3,boxWidth-u-5,16)
+        if !unit.isEmpty { box.put(label(unit,10,Palette.dim),boxWidth-u,4,u,15) }
         let cell=AdjustmentCell()
         switch axis {
         case .temperature: cell.ramp=NSGradient(colors:[NSColor(hex:0x8297b1),Palette.dim,NSColor(hex:0xc6a47b)])
@@ -266,13 +265,13 @@ final class Numeric: Surface, NSTextFieldDelegate {
         slider.cell=cell
         slider.minValue=Double(log ? log2f(range.lowerBound):range.lowerBound)
         slider.maxValue=Double(log ? log2f(range.upperBound):range.upperBound)
-        slider.controlSize=large ? .regular:.small
+        slider.controlSize = .small
         slider.isContinuous=true
         slider.trackFillColor=Palette.accent
         slider.target=self
         slider.action=#selector(slide)
         slider.setAccessibilityLabel(name)
-        put(slider,labelWidth-2,1,width-boxWidth-labelWidth-5,frame.height-2).autoresizingMask = .width
+        put(slider,labelWidth-2,1,width-boxWidth-labelWidth-5,21).autoresizingMask = .width
         set(value)
     }
     required init?(coder:NSCoder) { fatalError() }
