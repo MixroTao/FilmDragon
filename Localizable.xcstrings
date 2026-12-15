@@ -698,6 +698,40 @@
         }
       }
     },
+    "Film MTF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film MTF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胶片 MTF"
+          }
+        }
+      }
+    },
+    "Film MTF replaces emulsion scatter and follows the film format.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film MTF replaces emulsion scatter and follows the film format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随画幅调整细节反差，替代乳剂散射。"
+          }
+        }
+      }
+    },
     "Emulsion scatter": {
       "extractionState": "manual",
       "localizations": {

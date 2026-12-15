@@ -21,6 +21,7 @@ public struct Develop: Equatable, Sendable {
 
 /// Distances on film are in micrometres. The format is the long edge in mm.
 public struct FilmTexture: Hashable, Sendable {
+    public var mtf = true
     public var halation = true
     public var halationStrength: Float = 1
     public var halationScale: Float = 1
@@ -31,7 +32,7 @@ public struct FilmTexture: Hashable, Sendable {
     public var formatMM: Float = 35
     public init() {}
 
-    var useHalation: Bool { halation && (halationStrength > 0 || scatter > 0) }
+    var useHalation: Bool { halation && (halationStrength > 0 || (!mtf && scatter > 0)) }
     var useGrain: Bool { grain && grainStrength > 0 }
     func validate() throws {
         guard (0...10).contains(halationStrength), (0.1...4).contains(halationScale),

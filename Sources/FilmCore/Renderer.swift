@@ -154,7 +154,9 @@ public final class Renderer {
         let resizing=size != (w,h)
         let (film, gamut, sdr) = try tables.get(r,gpu)
         let fx=r.film.texture
+        let mtf=film != nil && fx.mtf
         let spatial=film != nil && (fx.useHalation || fx.useGrain)
+        if mtf || spatial { try fx.validate() }
         let c=BaseCurve(o)
         let colorFilm=film?.color
         let m=colorFilm?.model
@@ -167,7 +169,7 @@ public final class Renderer {
             .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
             .init(c.white,c.c2,c.c3,algorithm),
             .init(o.pipeline == .lut ? 1:0, o.gamut == .compress ? 1:0, c.gray ? 1:0, c.mono ? 1:0),
-            .init(ColorMath.slope,resizing ? 1:0),
+            .init(ColorMath.slope,(resizing || mtf) ? 1:0),
             .init(inhibition[0],0),.init(inhibition[1],0),.init(inhibition[2],0),
             .init(film?.negative == true ? 1:0, r.film.strictADX ? 1:0, film?.odt != nil ? 1:0, r.film.lightboxNits/referenceWhite),
             .init(Emulsion.firstExposure,Emulsion.samplesPerDecade,Float(m?.neutralGains.count ?? 0),
@@ -189,17 +191,21 @@ public final class Renderer {
             enc.setBuffer(colorFilm?.neutralGains ?? input.linear,offset:0,index:11)
             params.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:7) }
         }
-        guard resizing else { return Frame(w,h,o,full,base) }
-        let small = try downsample(full,from:(w,h),to:size)
+        guard resizing || mtf else { return Frame(w,h,o,full,base) }
+        if mtf {
+            let filter=try FilmMTF(stockID:r.film.stockID,longEdge:max(w,h),formatMM:fx.formatMM)
+            try filter.apply(full,width:w,height:h,gpu:gpu)
+        }
+        let master = resizing ? try downsample(full,from:(w,h),to:size) : full
         var curve=params[4], flags=params[5]
-        try gpu.run("finishResize",count:size.width*size.height) { enc in
-            enc.setBuffer(small,offset:0,index:0)
+        try gpu.run("finishMaster",count:size.width*size.height) { enc in
+            enc.setBuffer(master,offset:0,index:0)
             enc.setBuffer(base,offset:0,index:1)
             enc.setBuffer(sdr ?? input.linear,offset:0,index:2)
             enc.setBytes(&curve,length:16,index:3)
             enc.setBytes(&flags,length:16,index:4)
         }
-        return Frame(size.width,size.height,o,small,base)
+        return Frame(size.width,size.height,o,master,base)
     }
 
     /// Scale once, after film rendering, in extended linear light. SDR and

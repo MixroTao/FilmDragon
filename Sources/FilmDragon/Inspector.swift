@@ -231,7 +231,10 @@ final class Inspector: Surface {
             $0.recipe.film.texture.formatMM=$1
             updateScale($1)
         }
-        toggle(L("Halation"),t.halation,tip:L("Reflection and emulsion scatter")) {
+        toggle(L("Film MTF"),t.mtf,tip:L("Film MTF replaces emulsion scatter and follows the film format.")) {
+            $0.recipe.film.texture.mtf=$1; $0.update(true)
+        }
+        toggle(L("Halation"),t.halation,tip:t.mtf ? L("Reflection"):L("Reflection and emulsion scatter")) {
             $0.recipe.film.texture.halation=$1; $0.update(true)
         }
         if t.halation {
@@ -241,7 +244,9 @@ final class Inspector: Surface {
             num(L("Reflection radius"),t.halationScale,0.1...4,2,0.05,unit:"×") {
                 $0.recipe.film.texture.halationScale=$1
             }
-            num(L("Emulsion scatter"),t.scatter,0...1,2,0.01) { $0.recipe.film.texture.scatter=$1 }
+            if !t.mtf {
+                num(L("Emulsion scatter"),t.scatter,0...1,2,0.01) { $0.recipe.film.texture.scatter=$1 }
+            }
         }
         toggle(L("Film grain"),t.grain,tip:L("Smaller formats show more grain.")) {
             $0.recipe.film.texture.grain=$1; $0.update(true)

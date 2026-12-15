@@ -23,8 +23,8 @@ final class GPU {
         options.mathMode = .safe
         let library = try device.makeLibrary(source:Shaders.source, options:options)
         var compiled: [String: MTLComputePipelineState] = [:]
-        for key in ["develop","finishResize","ratios","extrema","packMap",
-                    "filmExpose","filmDensity","blurAxis","sampleLayer","grainResidual","silverNoise","silverGrain","microStructure","applyClumps"] {
+        for key in ["develop","finishMaster","ratios","extrema","packMap",
+                    "filmMTF","filmExpose","filmDensity","blurAxis","sampleLayer","grainResidual","silverNoise","silverGrain","microStructure","applyClumps"] {
             guard let fn = library.makeFunction(name:key) else { throw DragonError("Could not load the Metal shader.") }
             compiled[key] = try device.makeComputePipelineState(function:fn)
         }

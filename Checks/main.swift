@@ -219,11 +219,11 @@ func synthetic(_ engine:Renderer) throws {
 }
 func filmBalance(_ engine:Renderer) throws {
     // Sample between calibration knots, including different colors at the
-    // same exposure. The second row should retain a deliberate warm cast.
+    // same exposure. Space the two colors apart so the MTF kernel sees one ramp at a time.
     let stops=Array(-96...128)
-    let ramp=try engine.target(width:stops.count,height:2) { x,y in
+    let ramp=try engine.target(width:stops.count,height:32) { x,y in
         let level=Float(0.184)*exp2f(Float(stops[x])/16)
-        return y==0 ? RGB(repeating:level) : RGB(1.18,1,0.82)*level
+        return y<16 ? RGB(repeating:level) : RGB(1.18,1,0.82)*level
     }
     func spread(_ v:RGB) -> Float {
         let y=0.22897456*v.x + 0.69173852*v.y + 0.07928691*v.z
@@ -260,16 +260,16 @@ func filmBalance(_ engine:Renderer) throws {
             let frame=try engine.develop(ramp,recipe:r)
             var previous:Float=0
             for (x,stop) in stops.enumerated() {
-                let v=frame.hdrValue(x:x,y:0)
+                let v=frame.hdrValue(x:x,y:8)
                 let error=spread(v)
                 try check(v.min()>=0 && v.max().isFinite && error<0.005,"gray ramp · \(stock.name) · \(stop)/16 EV")
-                let base=frame.baseValue(x:x,y:0)
+                let base=frame.baseValue(x:x,y:8)
                 try check(base.max()-base.min()<=1.01/255,"SDR gray · "+stock.name)
                 try check(v.y+max(0.00001,0.003*previous)>=previous,"highlight reversal · "+stock.name)
                 previous=v.y
                 worst=max(worst,error)
             }
-            let warm=frame.hdrValue(x:96,y:1)
+            let warm=frame.hdrValue(x:96,y:24)
             if stock.monochrome {
                 try check(spread(warm)<0.001,"black and white film tint")
             } else { try check(warm.x>warm.z*1.05,"intentional color lost · "+stock.name) }
@@ -296,7 +296,7 @@ func filmBalance(_ engine:Renderer) throws {
         }
         r.film.neutralBalance=false
         let original=try engine.develop(ramp,recipe:r)
-        try check([64,96,128,160].contains { spread(original.hdrValue(x:$0,y:0))>0.01 },
+        try check([64,96,128,160].contains { spread(original.hdrValue(x:$0,y:8))>0.01 },
                   "gray bypass · "+stock.name)
         r.film.neutralBalance=true
     }
@@ -304,7 +304,8 @@ func filmBalance(_ engine:Renderer) throws {
 }
 func highlightColor(_ engine:Renderer) throws {
     func luma(_ v:RGB) -> Float { v.x*0.22897456+v.y*0.69173852+v.z*0.07928691 }
-    let lights=try engine.target(width:513,height:4) { x,row in
+    let lights=try engine.target(width:513,height:64) { x,y in
+        let row=y/16
         let t=Float(x)/512
         switch row {
         case 0: return RGB(4,2.4,-0.4+1.6*t) // crosses the spectral table boundary
@@ -324,7 +325,7 @@ func highlightColor(_ engine:Renderer) throws {
         r.output.gamut = .compress
         let soft=try engine.develop(lights,recipe:r)
         for row in 1...2 {
-            let a=plain.hdrValue(x:400,y:row), b=soft.hdrValue(x:400,y:row)
+            let a=plain.hdrValue(x:400,y:row*16+8), b=soft.hdrValue(x:400,y:row*16+8)
             // The chosen samples are inside both gamuts and below the AP1 knee.
             try check(abs(luma(a)-luma(b))<0.005,"P3 chroma changed luminance")
             try check(b.max()-b.min() < (a.max()-a.min())*0.9,"highlight saturation")
@@ -341,17 +342,17 @@ func highlightColor(_ engine:Renderer) throws {
         r.output.pipeline = .lut
         let lut=try engine.develop(lights,recipe:r)
         for row in 0...3 {
-            var prior=analytic.hdrValue(x:0,y:row)
+            var prior=analytic.hdrValue(x:0,y:row*16+8)
             for x in 1...512 {
-                let v=analytic.hdrValue(x:x,y:row)
+                let v=analytic.hdrValue(x:x,y:row*16+8)
                 try check(v.min()>=0 && v.max().isFinite,"invalid light sample")
-                try check(distance(v,lut.hdrValue(x:x,y:row))<0.015*max(0.1,v.max()),"light LUT mismatch")
+                try check(distance(v,lut.hdrValue(x:x,y:row*16+8))<0.015*max(0.1,v.max()),"light LUT mismatch")
                 try check(distance(v,prior)<0.05,"discontinuous highlight gradient")
                 if row==3 { try check(v.max()-v.min()<0.003,"neutral highlight tint") }
                 prior=v
             }
         }
-        try check(distance(analytic.hdrValue(x:0,y:0),analytic.hdrValue(x:120,y:0))>0.003,
+        try check(distance(analytic.hdrValue(x:0,y:8),analytic.hdrValue(x:120,y:8))>0.003,
                   "out-of-gamut gradient flattened")
     }
 }
@@ -504,27 +505,109 @@ func silverPush(_ engine:Renderer) throws {
     print("Silver Push · clean ramp",values)
 }
 
-func linkedFormat(_ engine:Renderer,_ id:String) throws {
+func filmMTF(_ engine:Renderer) throws {
+    // 192 pixels / mm. Project onto the input sinusoid after development,
+    // comparing identical exposures with and without the final filter.
+    let bands=[(12,0),(20,0),(40,0),(80,0),(30,40)]
+    func wave(_ x:Int,_ y:Int) -> Float {
+        let (u,v)=bands[y/64]
+        return cosf(2 * Float.pi * Float((x*u+y*v)%192)/192)
+    }
+    let chart=try engine.target(width:3072,height:64*bands.count) { x,y in
+        RGB(repeating:0.184*(1+0.07*wave(x,y)))
+    }
+    func amplitude(_ f:Frame,_ i:Int) -> Float {
+        let y=i*64+32
+        var sum:Float=0
+        for x in 192..<576 { sum+=wave(x,y)*f.hdrValue(x:x,y:y).y }
+        return sum
+    }
+    var r=Recipe()
+    try check(r.film.texture.mtf,"MTF enabled by default")
+    r.film.texture.halation=false
+    r.film.texture.grain=false
+    r.film.texture.formatMM=16
+    let raw=try engine.develop(chart,recipe:r)
+    r.film.texture.mtf=false
+    let bypass=try engine.develop(chart,recipe:r)
+    for x in 0..<192 {
+        try check(raw.hdrValue(x:x,y:224)==bypass.hdrValue(x:x,y:224),"MTF on non-film path")
+    }
+    r.film.enabled=true
+    for stock in Stock.catalog {
+        r.film.stockID=stock.id
+        r.film.texture.mtf=false
+        let clean=try engine.develop(chart,recipe:r)
+        r.film.texture.mtf=true
+        let filtered=try engine.develop(chart,recipe:r)
+        let gain=bands.indices.map { amplitude(filtered,$0)/amplitude(clean,$0) }
+        print("MTF",stock.name,gain)
+        try check(gain.allSatisfy { $0.isFinite && $0>0 && $0<1.3 } &&
+                  gain[3]<0.50 && gain[2]>gain[3],"MTF rolloff · "+stock.name)
+        if stock.id=="kodak_vision3_250d" {
+            try check(abs(gain[1]-0.91)<0.025 && abs(gain[2]-0.58)<0.025 &&
+                      abs(gain[3]-0.32)<0.025 && abs(gain[4]-0.47)<0.07,"250D chart")
+            try check((192..<384).contains { x in
+                filtered.baseValue(x:x,y:224) != clean.baseValue(x:x,y:224)
+            },"SDR base must use filtered pixels")
+            r.film.texture.formatMM=32
+            let larger=try engine.develop(chart,recipe:r)
+            let ratio=amplitude(larger,3)/amplitude(clean,3)
+            try check(abs(ratio-gain[2])<0.025,"cycles per mm must scale with the format")
+            r.film.texture.formatMM=16
+        }
+        if stock.id=="kodak_portra_400" {
+            try check(abs(gain[0]-1.13)<0.025 && abs(gain[3]-0.35)<0.025,"Portra mid-band boost")
+        }
+    }
+    // DC, HDR clipping and ringing at a bright edge, including an image
+    // narrower than the filter support and a 90-degree orientation change.
+    let edge=try engine.target(width:1,height:3072) { _,y in
+        // A dark speck within the filter radius makes a simple min/max
+        // clamp insufficient to prevent a black band beside the light.
+        RGB(repeating:y==1518 ? 0 : (y<1536 ? 0.018:3))
+    }
+    r.film.stockID="kodak_portra_400"
+    let frame=try engine.develop(edge,recipe:r)
+    r.film.texture.halation=true
+    r.film.texture.halationStrength=0
+    r.film.texture.scatter=1
+    let withoutReflection=try engine.develop(edge,recipe:r)
+    r.film.texture.halation=false
+    r.film.texture.mtf=false
+    let original=try engine.develop(edge,recipe:r)
+    let low=original.hdrValue(x:0,y:1), high=original.hdrValue(x:0,y:3000)
+    try check(high.y>1 && frame.hdrValue(x:0,y:1)==low && frame.hdrValue(x:0,y:3000)==high,"MTF DC or HDR headroom")
+    try check(frame.hdrValue(x:0,y:1535).y>low.y,"vertical MTF")
+    for y in 1524..<1580 {
+        let v=frame.hdrValue(x:0,y:y)
+        try check(v==withoutReflection.hdrValue(x:0,y:y),"MTF and scatter must not stack")
+        try check(v.y>=0.95*low.y && v.y<=high.y*1.001 && v.min()>=0,"MTF edge ringing")
+    }
+}
+
+func linkedFormat(_ engine:Renderer,_ id:String,mtf:Bool) throws {
     // Identical framing at three physical film sizes. Measure the extent of
     // back reflection and grain autocorrelation separately on the dark side.
     let strip=try engine.target(width:4096,height:64) { x,_ in RGB(repeating:x<2048 ? 0.18:3) }
     var r=Recipe()
     r.film.enabled=true
     r.film.stockID=id
-    r.film.texture.halation=false
-    r.film.texture.grain=false
-    let clean=try engine.develop(strip,recipe:r)
-    let mid=clean.hdrValue(x:0,y:0).x
+    r.film.texture.mtf=mtf
     var previous=(radius:Float.infinity,correlation:Float.infinity,rms:Float.infinity)
     for mm:Float in [16,35,70] {
         r.film.texture.formatMM=mm
+        r.film.texture.halation=false
+        r.film.texture.grain=false
+        // Subtract the matching MTF-only edge to isolate reflected light.
+        let clean=try engine.develop(strip,recipe:r)
+        let mid=clean.hdrValue(x:0,y:0).x
         r.film.texture.halation=true
         r.film.texture.scatter=0
-        r.film.texture.grain=false
         let halo=try engine.develop(strip,recipe:r)
         var mass:Float=0, moment:Float=0
         for x in 0..<192 {
-            let difference=max(0,halo.hdrValue(x:2047-x,y:32).x-halo.hdrValue(x:0,y:32).x)
+            let difference=max(0,halo.hdrValue(x:2047-x,y:32).x-clean.hdrValue(x:2047-x,y:32).x)
             moment+=difference*(Float(x)+0.5)
             mass+=difference
         }
@@ -557,6 +640,8 @@ func texture(_ engine:Renderer) throws {
     }
     var recipe=Recipe()
     recipe.film.enabled=true
+    // Isolate the legacy scatter model, which MTF replaces when enabled.
+    recipe.film.texture.mtf=false
     recipe.film.texture.formatMM=8
     recipe.film.texture.grain=false
     recipe.film.texture.halation=false
@@ -758,12 +843,15 @@ do {
     try cameraFormats()
     let engine=try Renderer()
     print(engine.deviceName)
+    try filmMTF(engine)
     try displayContrast(engine)
     try highlightColor(engine)
     try sharing(engine)
     try filmBalance(engine)
-    try linkedFormat(engine,"kodak_vision3_250d")
-    try linkedFormat(engine,Stock.silverPush.id)
+    for enabled in [false,true] {
+        try linkedFormat(engine,"kodak_vision3_250d",mtf:enabled)
+        try linkedFormat(engine,Stock.silverPush.id,mtf:enabled)
+    }
     try silverPush(engine)
     try texture(engine)
     try synthetic(engine)

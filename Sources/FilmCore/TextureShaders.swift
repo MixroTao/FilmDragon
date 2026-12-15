@@ -22,6 +22,55 @@ extension Shaders {
         if(r<0) r+=2*n;
         return min(r,2*n-1-r);
     }
+    // Zero-phase response in linear HDR. The first pass writes two horizontal
+    // components. The second combines their vertical convolutions in place.
+    kernel void filmMTF(device half4* master [[buffer(0)]],
+                        device half4* mainBand [[buffer(1)]],
+                        device half4* residual [[buffer(2)]],
+                        constant float3* taps [[buffer(3)]],
+                        constant int4& d [[buffer(4)]],uint index [[thread_position_in_grid]]) {
+        int i=int(index);
+        bool vertical=d.w!=0;
+        int step=vertical ? d.x:1;
+        int n=vertical ? d.y:d.x;
+        int pos=vertical ? i/d.x:i%d.x;
+        bool inside=pos>=d.z && pos+d.z<n;
+        device const half4* src=vertical ? mainBand:master;
+        float3 c=float3(src[i].rgb);
+        float3 b=vertical ? float3(residual[i].rgb):c;
+        float3 lo=c, hi=c, result=c, core=c, detail=0.f;
+        for(int j=1;j<=d.z;j++) {
+            int l=i-j*step, r=i+j*step;
+            if(!inside) {
+                l=i+(reflectedIndex(pos-j,n)-pos)*step;
+                r=i+(reflectedIndex(pos+j,n)-pos)*step;
+            }
+            float3 a=float3(src[l].rgb), z=float3(src[r].rgb);
+            lo=min(lo,min(a,z));
+            hi=max(hi,max(a,z));
+            float3 pair=a+z-2.f*c;
+            result+=taps[j-1].x*pair;
+            core+=taps[j-1].z*pair;
+            if(vertical) pair=float3(residual[l].rgb)+float3(residual[r].rgb)-2.f*b;
+            detail+=taps[j-1].y*pair;
+        }
+        if(vertical) result+=float(d.w)*detail;
+        // Keep the signed response for texture. At a bright/dark boundary
+        // suppress ringing relative to the positive core, not to SDR white.
+        // One weight for all components prevents colored contours.
+        float3 correction=result-core;
+        float scale=mx(abs(correction))/max(1e-7f,.10f*mx(core));
+        float squared=scale*scale;
+        result=core+correction/(1.f+squared*squared);
+        float3 room=.04f*lo;
+        half4 filtered=half4(half3(clamp(result,lo-room,min(hi+room,upper))),1.h);
+        if(vertical) master[i]=filtered;
+        else {
+            mainBand[i]=filtered;
+            residual[i]=half4(half3(detail),1.h);
+        }
+    }
+
     // RGB Gaussian convolution in exposure or dye density, never in PQ code.
     // Each channel has its own set of coefficients and reflected boundaries.
     kernel void blurAxis(device const half4* input [[buffer(0)]],

@@ -70,18 +70,19 @@ struct TextureRenderer {
 
     func process(_ raw:MTLBuffer, _ table:FilmTable, _ fx:FilmTexture,
                  _ params:[SIMD4<Float>]) throws -> MTLBuffer {
-        try fx.validate()
         let pitch=fx.formatMM*1000/Float(max(width,height))
         let a=try gpu.buffer(count*8), b=try gpu.buffer(count*8), scratch=try gpu.buffer(count*8)
         try gpu.commands("Film exposure and emulsion") { cb in
             if fx.useHalation {
                 try gpu.schedule("filmExpose",count:count,on:cb) { e in
                     e.setBuffer(raw,offset:0,index:0)
-                    e.setBuffer(a,offset:0,index:1)
+                    e.setBuffer(fx.mtf ? b:a,offset:0,index:1)
                     e.setBuffer(table.color?.sensor ?? raw,offset:0,index:2)
                     params.withUnsafeBytes { e.setBytes($0.baseAddress!,length:$0.count,index:3) }
                 }
-                try scatter(cb,a,b,scratch,fx,pitch)
+                // The measured MTF includes emulsion spread. Keep back
+                // reflection, but never cascade two emulsion responses.
+                if !fx.mtf { try scatter(cb,a,b,scratch,fx,pitch) }
                 try reflect(cb,b,a,scratch,fx,pitch,table.color?.layers)
             }
             try gpu.schedule("filmDensity",count:count,on:cb) { e in

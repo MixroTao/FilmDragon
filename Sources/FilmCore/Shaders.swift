@@ -224,12 +224,12 @@ enum Shaders {
             color = clamp(inP3(v,flags.y!=0,p[6].xyz),0.f,upper);
         }
         hdr[i] = half4(half3(color),1.h);
-        if (p[6].w!=0) return; // Downsample the linear HDR master before branching.
+        if (p[6].w!=0) return; // Filter or resize the linear HDR master before branching.
         float3 encoded=flags.x!=0 ? cube(sdr,65,p3code) : makeSDR(color,p[4],flags);
         base[i] = uchar4(uchar3(saturate(encoded)*255.f+0.5f),255);
     }
 
-    kernel void finishResize(device half4* hdr [[buffer(0)]],
+    kernel void finishMaster(device half4* hdr [[buffer(0)]],
                              device uchar4* base [[buffer(1)]],
                              device const float3* sdr [[buffer(2)]],
                              constant float4& tm [[buffer(3)]],
