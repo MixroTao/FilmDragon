@@ -77,13 +77,11 @@ final class Filmstrip:Surface {
     private let strip=Surface()
     private let add:Button
     private let remove:Button
-    private let clear:Button
     private var cards=[Thumb]()
     var selected: (Int,NSEvent.ModifierFlags)->Void = { _,_ in }
-    init(plus:@escaping()->Void,minus:@escaping()->Void,reset:@escaping()->Void) {
+    init(plus:@escaping()->Void,minus:@escaping()->Void) {
         add=Button("","plus",.raised,action:plus)
         remove=Button("","minus",.raised,action:minus)
-        clear=Button("","trash",.plain,action:reset)
         super.init(color:Palette.bar)
         scroll.drawsBackground=false
         scroll.hasHorizontalScroller=true
@@ -91,18 +89,16 @@ final class Filmstrip:Surface {
         scroll.scrollerStyle = .overlay
         scroll.documentView=strip
         addSubview(scroll)
-        addSubview(add); addSubview(remove); addSubview(clear)
+        addSubview(add); addSubview(remove)
         add.toolTip=L("Import RAW")
         remove.toolTip=L("Remove selected")
-        clear.toolTip=L("Clear filmstrip")
     }
     required init?(coder:NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         add.frame=NSRect(x:10,y:7,width:26,height:24)
         remove.frame=NSRect(x:10,y:36,width:26,height:24)
-        scroll.frame=NSRect(x:47,y:5,width:max(0,bounds.width-88),height:60)
-        clear.frame=NSRect(x:bounds.width-34,y:20,width:26,height:27)
+        scroll.frame=NSRect(x:47,y:5,width:max(0,bounds.width-55),height:60)
     }
     func reload(_ shots:[Shot],_ selection:Set<Int>,focus:Int) {
         cards.forEach { $0.removeFromSuperview() }

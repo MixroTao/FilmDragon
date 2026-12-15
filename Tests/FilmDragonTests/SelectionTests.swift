@@ -5,6 +5,20 @@ import XCTest
 
 @MainActor
 final class SelectionTests:XCTestCase {
+    func testFilmstripHasOnlyImportAndRemoveButtons() async throws {
+        _=NSApplication.shared
+        var imported=false,removed=false
+        let strip=Filmstrip(plus:{ imported=true },minus:{ removed=true })
+        strip.frame.size=NSSize(width:650,height:68)
+        strip.layoutSubtreeIfNeeded()
+        let buttons=strip.subviews.compactMap { $0 as? Button }
+        XCTAssertEqual(buttons.map(\.toolTip),[L("Import RAW"),L("Remove selected")])
+        for button in buttons { button.performClick(nil) }
+        XCTAssertTrue(imported && removed)
+        let scroll=try XCTUnwrap(strip.subviews.first { $0 is NSScrollView })
+        XCTAssertEqual(scroll.frame.maxX,strip.bounds.maxX-8)
+    }
+
     func testSelectionIsTheExportQueue() async throws {
         _=NSApplication.shared
         let studio=Studio(engine:try Renderer())

@@ -152,8 +152,7 @@ final class Studio:NSObject,NSWindowDelegate {
     lazy var browse=Button("","folder",.raised) { [weak self] in self?.chooseFolder() }
     lazy var clearFolder=Button("","xmark.circle",.plain) { [weak self] in self?.folder=nil }
     lazy var reveal=Button("", "folder.badge.magnifyingglass",.plain) { [weak self] in self?.revealResults() }
-    lazy var filmstrip=Filmstrip(plus:{ [weak self] in self?.choose() },minus:{ [weak self] in self?.remove() },
-                                  reset:{ [weak self] in self?.remove(all:true) })
+    lazy var filmstrip=Filmstrip(plus:{ [weak self] in self?.choose() },minus:{ [weak self] in self?.remove() })
     let renderer:Renderer
     let worker=PreviewWorker()
     let thumbs=OperationQueue()
