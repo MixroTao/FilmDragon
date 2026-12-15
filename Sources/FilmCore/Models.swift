@@ -19,8 +19,14 @@ public struct Develop: Equatable, Sendable {
     public init() {}
 }
 
+/// Approximate camera aperture widths, not the width of the perforated film.
+public enum FilmFormat: Float, CaseIterable, Sendable {
+    case super8 = 5.79, super16 = 12.52, cinema35 = 24.89, fullFrame = 36, imax = 70.41
+}
+
 /// Distances on film are in micrometres. The format is the long edge in mm.
 public struct FilmTexture: Hashable, Sendable {
+    public var enabled = true
     public var mtf = true
     public var halation = true
     public var halationStrength: Float = 1
@@ -29,15 +35,16 @@ public struct FilmTexture: Hashable, Sendable {
     public var grain = true
     public var grainStrength: Float = 1
     public var grainArea: Float = 0.2
-    public var formatMM: Float = 35
+    public var formatMM = FilmFormat.fullFrame.rawValue
+    public static let formatRange = FilmFormat.super8.rawValue...Float(120)
     public init() {}
 
-    var useHalation: Bool { halation && (halationStrength > 0 || (!mtf && scatter > 0)) }
-    var useGrain: Bool { grain && grainStrength > 0 }
+    var useHalation: Bool { enabled && halation && (halationStrength > 0 || (!mtf && scatter > 0)) }
+    var useGrain: Bool { enabled && grain && grainStrength > 0 }
     func validate() throws {
         guard (0...10).contains(halationStrength), (0.1...4).contains(halationScale),
               (0...1).contains(scatter), (0...3).contains(grainStrength),
-              (0.01...2).contains(grainArea), (8...120).contains(formatMM)
+              (0.01...2).contains(grainArea), Self.formatRange.contains(formatMM)
         else { throw DragonError("Check film format, halation and grain settings.") }
     }
 }

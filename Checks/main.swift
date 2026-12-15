@@ -704,6 +704,20 @@ func texture(_ engine:Renderer) throws {
     recipe.film.texture.grain=false
     recipe.film.texture.halation=false
     let clean=try engine.develop(strip,recipe:recipe)
+    var preset=recipe
+    preset.film.texture=FilmTexture()
+    preset.film.texture.enabled=false
+    let bypass=try engine.develop(strip,recipe:preset)
+    for x in 0..<w {
+        try check(clean.hdrValue(x:x,y:80)==bypass.hdrValue(x:x,y:80),"master texture bypass")
+    }
+    preset.film.texture.enabled=true
+    for format in FilmFormat.allCases {
+        preset.film.texture.formatMM=format.rawValue
+        let image=try engine.develop(strip,recipe:preset)
+        let sample=image.hdrValue(x:525,y:80)
+        try check(sample.x.isFinite && sample.y.isFinite && sample.z.isFinite,"film aperture")
+    }
     recipe.film.texture.halation=true
     recipe.film.texture.scatter=0
     let halo=try engine.develop(strip,recipe:recipe)

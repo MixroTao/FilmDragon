@@ -159,7 +159,7 @@ public final class Renderer {
         let resizing=size != (w,h)
         let (film, gamut, sdr) = try tables.get(r,gpu)
         let fx=r.film.texture
-        let mtf=film != nil && fx.mtf
+        let mtf=film != nil && fx.enabled && fx.mtf
         let spatial=film != nil && (fx.useHalation || fx.useGrain)
         if mtf || spatial { try fx.validate() }
         let c=BaseCurve(o)
