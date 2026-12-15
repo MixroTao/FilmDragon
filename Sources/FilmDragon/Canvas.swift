@@ -92,10 +92,16 @@ final class PhotoLoupe:Surface {
 }
 
 final class Canvas: Surface {
+    enum Zoom {
+        case fit,actual,double
+        var title:String {
+            switch self { case .fit: return ""; case .actual: return "100%"; case .double: return "200%" }
+        }
+    }
     override var acceptsFirstResponder:Bool { true }
     var open: ()->Void = {}
     var receive: ([URL])->Void = { _ in }
-    var zoomChanged: (Bool)->Void = { _ in }
+    var zoomChanged: (Zoom)->Void = { _ in }
     private let full=imageLayer(hdr:true), base=imageLayer(hdr:false), wipe=CALayer(), line=CALayer()
     let loupe=PhotoLoupe()
     private var hoverPoint:CGPoint?
@@ -114,11 +120,11 @@ final class Canvas: Surface {
     private let placeholder=label("",13,Palette.dim,.medium,align:.center)
     private var photoSize=CGSize.zero
     private var split:CGFloat=0.5
-    private var zoom:CGFloat=1
+    private(set) var zoom:Zoom = .fit
     private var pan=CGPoint.zero
     private var start=CGPoint.zero
     private var draggingSeparator=false
-    private var imageRect=CGRect.zero
+    private(set) var imageRect=CGRect.zero
     var mode=0 { didSet { needsLayout=true } }
     var empty=true { didSet { importButton.isHidden = !empty; layer?.backgroundColor=(empty ? Palette.empty:Palette.back).cgColor } }
 
@@ -175,6 +181,10 @@ final class Canvas: Surface {
         CATransaction.commit()
         needsLayout=true
     }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout=true
+    }
     override func layout() {
         super.layout()
         let size=importButton.frame.size
@@ -191,11 +201,22 @@ final class Canvas: Surface {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let scale=min((bounds.width-20)/photoSize.width,(bounds.height-16)/photoSize.height)*zoom
-        let w=round(scale*photoSize.width), h=round(scale*photoSize.height)
+        // At 100%, one decoded proof pixel occupies one physical display pixel.
+        let backing=window?.backingScaleFactor ?? 1
+        let w,h:CGFloat
+        if zoom == .fit {
+            let fit=min((bounds.width-20)/photoSize.width,(bounds.height-16)/photoSize.height)
+            w=round(fit*photoSize.width)
+            h=round(fit*photoSize.height)
+        } else {
+            let scale=(zoom == .actual ? 1:2)/backing
+            w=photoSize.width*scale
+            h=photoSize.height*scale
+        }
         let dx=max(0,(w-bounds.width)/2), dy=max(0,(h-bounds.height)/2)
         pan.x=min(dx,max(-dx,pan.x)); pan.y=min(dy,max(-dy,pan.y))
-        let r=CGRect(x:round(bounds.midX-w/2+pan.x),y:round(bounds.midY-h/2+pan.y),width:w,height:h)
+        func align(_ value:CGFloat) -> CGFloat { round(value*backing)/backing }
+        let r=CGRect(x:align(bounds.midX-w/2+pan.x),y:align(bounds.midY-h/2+pan.y),width:w,height:h)
         if r != imageRect && !loupe.isHidden { window?.invalidateCursorRects(for:self) }
         imageRect=r
         full.frame=r; base.frame=r
@@ -258,10 +279,18 @@ final class Canvas: Surface {
         draggingSeparator=false
         setHover(convert(event.locationInWindow,from:nil))
     }
-    func resetZoom() { zoom=1; pan = .zero; zoomChanged(false); needsLayout=true }
+    func resetZoom() { zoom = .fit; pan = .zero; zoomChanged(zoom); needsLayout=true }
     func toggleZoom() {
-        if zoom>1 { resetZoom() }
-        else { zoom=2; zoomChanged(true); needsLayout=true }
+        guard photoSize.width>0 else { return }
+        switch zoom {
+        case .fit: zoom = .actual
+        case .actual:
+            zoom = .double
+            pan=CGPoint(x:pan.x*2,y:pan.y*2)
+        case .double: resetZoom(); return
+        }
+        zoomChanged(zoom)
+        needsLayout=true
     }
     override func mouseDown(with event:NSEvent) {
         guard photoSize.width>0 else { return }
@@ -269,7 +298,7 @@ final class Canvas: Surface {
         setHover(nil)
         if event.clickCount==2 { toggleZoom(); return }
         start=convert(event.locationInWindow,from:nil)
-        draggingSeparator=mode==2 && (zoom==1 || abs(start.x-line.frame.minX)<24)
+        draggingSeparator=mode==2 && (zoom == .fit || abs(start.x-line.frame.minX)<24)
         if draggingSeparator { mouseDragged(with:event) }
     }
     override func mouseDragged(with event:NSEvent) {

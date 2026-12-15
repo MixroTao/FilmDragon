@@ -2891,23 +2891,6 @@
         }
       }
     },
-    "Zoom 2× or fit": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoom 2× or fit"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放大两倍或适应窗口"
-          }
-        }
-      }
-    },
     "%@  ·  %.2f s": {
       "extractionState": "manual",
       "localizations": {
@@ -3720,6 +3703,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "颗粒、光晕、MTF"
+          }
+        }
+      }
+    },
+    "Zoom · Fit, 100%, 200%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom · Fit, 100%, 200%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整图缩放 · 适合窗口、100%、200%"
           }
         }
       }

@@ -250,10 +250,15 @@ final class Studio:NSObject,NSWindowDelegate {
         browse.toolTip=L("Choose output folder")
         reveal.toolTip=L("Show exports in Finder")
         clearFolder.toolTip=L("Next to original")
-        zoomButton.toolTip=L("Zoom 2× or fit")
+        zoomButton.toolTip=L("Zoom · Fit, 100%, 200%")
+        zoomButton.setAccessibilityLabel(zoomButton.toolTip)
+        zoomButton.font = .monospacedDigitSystemFont(ofSize:10.5,weight:.medium)
         canvas.zoomChanged={ [weak self] zoom in
-            self?.zoomButton.image=symbol(zoom ? "minus.magnifyingglass":"plus.magnifyingglass",12)
-            self?.zoomButton.selected=zoom
+            guard let self else { return }
+            self.zoomButton.image=symbol(zoom == .double ? "minus.magnifyingglass":"plus.magnifyingglass",12)
+            self.zoomButton.title=zoom.title
+            self.zoomButton.selected=zoom != .fit
+            self.root.needsLayout=true
         }
         for wheel in [indicator,loading] {
             wheel.style = .spinning
@@ -305,9 +310,10 @@ final class Studio:NSObject,NSWindowDelegate {
         place(loading,left-30,top+12,16,16)
         place(status,0,h-bottom-strip-readout,left,readout)
         place(screen,12,4,204,17)
-        if inspector.pro { place(detail,220,4,left-257,17) }
-        else { place(detail,12,4,left-24,17) }
-        place(zoomButton,left-32,0,26,24)
+        let zoomWidth:CGFloat=canvas.zoom == .fit ? 26:60
+        place(zoomButton,left-6-zoomWidth,0,zoomWidth,24)
+        let textStart:CGFloat=inspector.pro ? 220:12
+        place(detail,textStart,4,zoomButton.frame.minX-textStart-5,17)
         filmstrip.isHidden=shots.isEmpty
         place(filmstrip,0,h-bottom-strip,left,strip)
         place(count,batch == nil ? 14:36,15,201,18)
@@ -361,7 +367,7 @@ final class Studio:NSObject,NSWindowDelegate {
         let value=inspector.pro ? previewStatus?.pro:previewStatus?.basic
         detail.stringValue=value ?? ""
         detail.toolTip=value
-        zoomButton.isHidden = !inspector.pro || shots.isEmpty
+        zoomButton.isHidden=shots.isEmpty
     }
     func refreshScreen() {
         screen.isHidden = !inspector.pro

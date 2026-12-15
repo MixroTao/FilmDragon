@@ -79,7 +79,7 @@ final class Application:NSObject,NSApplicationDelegate {
         entry(view,"HDR","1",#selector(hdr))
         entry(view,"SDR","2",#selector(sdr))
         entry(view,L("Compare"),"3",#selector(compare))
-        entry(view,L("Zoom 2× or fit"),"0",#selector(zoom))
+        entry(view,L("Zoom · Fit, 100%, 200%"),"0",#selector(zoom))
         entry(view,L("Previous photo"),"[",#selector(previous))
         entry(view,L("Next photo"),"]",#selector(next))
         let window=sub(L("Window"))

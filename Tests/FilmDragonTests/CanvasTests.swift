@@ -11,6 +11,28 @@ final class CanvasTests:XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
+    func testGlobalZoomUsesBackingPixelsAndReturnsToFit() async throws {
+        _=NSApplication.shared
+        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:220,height:166),
+                            styleMask:.borderless,backing:.buffered,defer:false)
+        let canvas=Canvas()
+        window.contentView=canvas
+        canvas.setImages(hdr:try image(),sdr:try image())
+        canvas.layoutSubtreeIfNeeded()
+        let fit=canvas.imageRect
+        XCTAssertEqual(fit.size,CGSize(width:200,height:150))
+        for scale in [1,2] {
+            canvas.toggleZoom()
+            canvas.layoutSubtreeIfNeeded()
+            XCTAssertEqual(canvas.convertToBacking(canvas.imageRect).width,400*CGFloat(scale))
+            XCTAssertEqual(canvas.convertToBacking(canvas.imageRect).height,300*CGFloat(scale))
+        }
+        canvas.toggleZoom()
+        canvas.layoutSubtreeIfNeeded()
+        XCTAssertEqual(canvas.zoom,.fit)
+        XCTAssertEqual(canvas.imageRect,fit)
+    }
+
     func testLoupeSamplesPointerAtTwoTimesAndReleasesProof() async throws {
         _=NSApplication.shared
         let canvas=Canvas(),hdr=try image(),sdr=try image()
@@ -65,6 +87,7 @@ final class CanvasTests:XCTestCase {
         XCTAssertEqual(lens.hdr.mask?.frame.width,400)
         canvas.setHover(CGPoint(x:210,y:158))
         XCTAssertTrue(lens.isHidden)
+        canvas.toggleZoom()
         canvas.toggleZoom()
         canvas.mode=0
         canvas.layoutSubtreeIfNeeded()
