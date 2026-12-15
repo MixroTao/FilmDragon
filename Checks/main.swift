@@ -454,6 +454,52 @@ func sharing(_ engine: Renderer) throws {
         try check(worst<0.075,"compatibility round trip")
     }
 }
+func linkedFormat(_ engine:Renderer,_ id:String) throws {
+    // Identical framing at three physical film sizes. Measure the extent of
+    // back reflection and grain autocorrelation separately on the dark side.
+    let strip=try engine.target(width:4096,height:64) { x,_ in RGB(repeating:x<2048 ? 0.18:3) }
+    var r=Recipe()
+    r.film.enabled=true
+    r.film.stockID=id
+    r.film.texture.halation=false
+    r.film.texture.grain=false
+    let clean=try engine.develop(strip,recipe:r)
+    let mid=clean.hdrValue(x:0,y:0).x
+    var previous=(radius:Float.infinity,correlation:Float.infinity,rms:Float.infinity)
+    for mm:Float in [16,35,70] {
+        r.film.texture.formatMM=mm
+        r.film.texture.halation=true
+        r.film.texture.scatter=0
+        r.film.texture.grain=false
+        let halo=try engine.develop(strip,recipe:r)
+        var mass:Float=0, moment:Float=0
+        for x in 0..<192 {
+            let difference=max(0,halo.hdrValue(x:2047-x,y:32).x-halo.hdrValue(x:0,y:32).x)
+            moment+=difference*(Float(x)+0.5)
+            mass+=difference
+        }
+        r.film.texture.halation=false
+        r.film.texture.grain=true
+        let grain=try engine.develop(strip,recipe:r)
+        var sum:Double=0, squares:Double=0, pairs:Double=0
+        for y in 0..<64 {
+            for x in 0..<1024 {
+                let value=Double(grain.hdrValue(x:x,y:y).x-mid)
+                sum+=value
+                squares+=value*value
+                pairs+=value*Double(grain.hdrValue(x:x+1,y:y).x-mid)
+            }
+        }
+        let bias=sum*sum/65536
+        let radius=moment/mass, correlation=Float((pairs-bias)/(squares-bias))
+        let rms=Float(sqrt((squares-bias)/65536))
+        print(id,mm,"mm · radius",radius,"· grain correlation",correlation,"· RMS",rms,"· relative shift",sum/65536/Double(mid))
+        try check(radius>0 && radius<previous.radius*0.75,"halation must scale with format")
+        try check(correlation<previous.correlation-0.05 && rms<previous.rms,"grain must scale with format")
+        previous=(radius,correlation,rms)
+    }
+}
+
 func texture(_ engine:Renderer) throws {
     let w=1024, h=192
     let strip=try engine.target(width:w,height:h) { x,_ in
@@ -666,6 +712,7 @@ do {
     try highlightColor(engine)
     try sharing(engine)
     try filmBalance(engine)
+    try linkedFormat(engine,"kodak_vision3_250d")
     try texture(engine)
     try synthetic(engine)
     try resizing(engine)

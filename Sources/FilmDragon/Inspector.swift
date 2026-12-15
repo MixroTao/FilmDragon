@@ -210,7 +210,12 @@ final class Inspector: Surface {
 
     private func textureControls() {
         let t=recipe.film.texture
-        sheet.put(label(L("Film texture"),11,Palette.dim,.semibold),inset,y+3,span-35,18)
+        sheet.put(label(L("Film texture"),11,Palette.dim,.semibold),inset,y+3,90,18)
+        let scale=label("",10.5,Palette.dim,.medium,mono:true,align:.right)
+        func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",35/mm) }
+        updateScale(t.formatMM)
+        scale.toolTip=L("Film format · Long edge")
+        sheet.put(scale,inset+90,y+3,span-124,18).autoresizingMask = .width
         actionButton(L("Reset film texture"),"arrow.counterclockwise",at:y-5) {
             $0.recipe.film.texture=FilmTexture()
             $0.update(true)
@@ -218,6 +223,7 @@ final class Inspector: Surface {
         y+=24
         num(L("Film format"),t.formatMM,8...120,unit:"mm",tip:L("Film format · Long edge")) {
             $0.recipe.film.texture.formatMM=$1
+            updateScale($1)
         }
         toggle(L("Halation"),t.halation,tip:L("Reflection and emulsion scatter")) {
             $0.recipe.film.texture.halation=$1; $0.update(true)

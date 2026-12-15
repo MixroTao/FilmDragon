@@ -100,6 +100,14 @@ extension Shaders {
         for(uint c=0;c<3;c++) developed[c]=developedParticles(mu[c],i,6*layer+2*c);
         output[i]=half4(half3(developed*remaining*p[3].xyz),1.h);
     }
+    // Blur only the random component so that changing the format does
+    // not soften scene detail a second time after emulsion scattering.
+    kernel void grainResidual(device half4* sum [[buffer(0)]],
+                              device const half4* clean [[buffer(1)]],
+                              constant float4& fog [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+        float3 residual=float3(sum[i].rgb)-float3(clean[i].rgb)-fog.xyz;
+        sum[i]=half4(half3(residual),1.h);
+    }
     kernel void microStructure(device half4* clumps [[buffer(0)]],constant float& variance [[buffer(1)]],
                                uint i [[thread_position_in_grid]]) {
         float3 z=float3(gaussianSample(i,18),gaussianSample(i,20),gaussianSample(i,22));

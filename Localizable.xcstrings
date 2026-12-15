@@ -52,6 +52,23 @@
         }
       }
     },
+    "Scale %.2f×": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale %.2f×"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大倍率 %.2f×"
+          }
+        }
+      }
+    },
     "Film texture": {
       "extractionState": "manual",
       "localizations": {
@@ -619,13 +636,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Film format · Long edge"
+            "value": "Grain and halation scale relative to 35 mm. Smaller formats enlarge both."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "胶片画幅长边"
+            "value": "以 35 mm 为基准。画幅越小，颗粒越粗、光晕范围越大。"
           }
         }
       }

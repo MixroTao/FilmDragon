@@ -198,8 +198,17 @@ struct TextureRenderer {
                 e.setBuffer(output,offset:0,index:1)
             }
         }
-        let strength=fx.grainStrength
-        try blur(cb,sum,output,temp,sigma:RGB(repeating:0.65),weight:RGB(repeating:strength),
-                 original:RGB(repeating:1-strength),reference:dyes,bias:(-0.03*strength)/layers.maximum)
+        var fog=SIMD4<Float>(0.03/layers.maximum,0)
+        try gpu.schedule("grainResidual",count:count,on:cb) { e in
+            e.setBuffer(sum,offset:0,index:0)
+            e.setBuffer(dyes,offset:0,index:1)
+            e.setBytes(&fog,length:16,index:2)
+        }
+        // 3.2 µm dye spread plus a subpixel sampling floor gives σ ≈ 0.65 px
+        // at 6K / 35 mm. Partially compensate for smoothing wider clouds.
+        let sigma=hypotf(0.35,3.2/pitch)
+        let strength=fx.grainStrength*sqrtf(sigma/0.65)
+        try blur(cb,sum,output,temp,sigma:RGB(repeating:sigma),weight:RGB(repeating:strength),
+                 original:.one,reference:dyes)
     }
 }
