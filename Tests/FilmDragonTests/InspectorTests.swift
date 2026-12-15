@@ -89,6 +89,35 @@ final class InspectorTests: XCTestCase {
         }
     }
 
+    func testBasicKeepsFilmControlsVisibleWhenDisabled() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        recipe.film.stockID="fujifilm_provia_100f"
+        recipe.film.texture.formatMM=FilmFormat.super16.rawValue
+        let off=recipe
+        panel.display(recipe,nil)
+        panel.changed={ recipe=$0 }
+        func textureNote() -> Bool {
+            views(panel).contains { ($0 as? NSTextField)?.stringValue==L("Grain, halation, MTF") }
+        }
+        for enabled in [false,true,false] {
+            if recipe.film.enabled != enabled { try flip(panel,"Film simulation") }
+            XCTAssertTrue(textureNote())
+            XCTAssertEqual(switches(panel,"Film simulation")?.isEnabled,true)
+            for key in ["Film stock","Film texture","Format","Light box"] {
+                let controls=views(panel).compactMap { $0 as? NSControl }.filter { $0.accessibilityLabel()==L(key) }
+                XCTAssertFalse(controls.isEmpty,key)
+                XCTAssertTrue(controls.allSatisfy { $0.isEnabled==enabled },key)
+            }
+        }
+        XCTAssertEqual(recipe,off)
+        select(panel.modes,1)
+        XCTAssertNil(switches(panel,"Film texture"))
+        try flip(panel,"Film simulation")
+        XCTAssertFalse(textureNote())
+    }
+
     func testFormatAndProSettings() async throws {
         _=NSApplication.shared
         let panel=Inspector()
@@ -118,7 +147,8 @@ final class InspectorTests: XCTestCase {
         for k in keys { XCTAssertFalse(named(k),k) }
         try flip(panel,"Film texture")
         XCTAssertFalse(recipe.film.texture.enabled)
-        XCTAssertFalse(named("Format"))
+        let disabledFormat=try XCTUnwrap(views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("Format") })
+        XCTAssertFalse(disabledFormat.isEnabled)
         try flip(panel,"Film texture")
         let previous=recipe
         select(panel.modes,1)

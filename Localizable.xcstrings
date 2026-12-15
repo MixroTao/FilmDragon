@@ -3706,6 +3706,23 @@
           }
         }
       }
+    },
+    "Grain, halation, MTF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grain, halation, MTF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颗粒、光晕、MTF"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

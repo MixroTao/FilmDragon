@@ -126,16 +126,25 @@ final class Inspector: Surface {
         sheet.put(field,inset,y,span,height).autoresizingMask = .width
         y+=height+3
     }
-    private func toggle(_ name:String,_ value:Bool,enabled:Bool=true,readout:String?=nil,
+    private func toggle(_ name:String,_ value:Bool,enabled:Bool=true,detail:String?=nil,readout:String?=nil,
                         tip:String?=nil,_ action:@escaping(Inspector,Bool)->Void) {
         let title=sheet.put(label(name,bodySize,enabled ? Palette.text:Palette.quiet),inset,y+3,span-(readout == nil ? 35:130),19)
         title.autoresizingMask = .width
+        if let detail {
+            let x=ceil(title.intrinsicContentSize.width)+6
+            title.frame.size.width=x-4
+            title.autoresizingMask = .maxXMargin
+            let note=label(detail,11,Palette.dim)
+            if !enabled { note.alphaValue=0.67 }
+            sheet.put(note,inset+x,y+5,span-x-48,17).autoresizingMask = .width
+        }
         if let readout {
             let field=label(readout,11,Palette.dim,.medium,mono:true,align:.right)
             sheet.put(field,inset+span-127,y+3,84,19).autoresizingMask = .minXMargin
         }
         let control=Switch(value) { [weak self] on in if let self { action(self,on) } }
         control.setAccessibilityLabel(name)
+        if let detail { control.setAccessibilityHelp(detail) }
         control.isEnabled=enabled
         control.controlSize=pro ? .mini:.small
         title.toolTip=tip
@@ -143,11 +152,12 @@ final class Inspector: Surface {
         sheet.put(control,inset+span-35,y,34,22).autoresizingMask = .minXMargin
         y+=pro ? 23:28
     }
-    private func menu(_ name:String,_ titles:[String],_ selected:Int,separators:IndexSet=[],tip:String?=nil,
+    private func menu(_ name:String,_ titles:[String],_ selected:Int,separators:IndexSet=[],enabled:Bool=true,tip:String?=nil,
                       _ action:@escaping(Inspector,Int)->Void) {
         let width:CGFloat = name.isEmpty ? 0:104
         if width>0 { sheet.put(label(name,bodySize),inset,y+5,width-2,18).toolTip=tip }
         let popup=Popup(titles,selected:selected,separators:separators) { [weak self] i in if let self { action(self,i) } }
+        popup.isEnabled=enabled
         popup.font = .systemFont(ofSize:bodySize)
         popup.setAccessibilityLabel(name.isEmpty ? L("Film stock"):name)
         popup.toolTip=tip
@@ -156,7 +166,7 @@ final class Inspector: Surface {
     }
     private func num(_ name:String,_ value:Float,_ range:ClosedRange<Float>,_ digits:Int=0,_ by:Float=1,
                      unit:String="",log:Bool=false,open:Bool=false,axis:Numeric.Axis = .normal,
-                     tip:String?=nil,reset:(title:String,value:Float)?=nil,_ action:@escaping(Inspector,Float)->Void) {
+                     enabled:Bool=true,tip:String?=nil,reset:(title:String,value:Float)?=nil,_ action:@escaping(Inspector,Float)->Void) {
         let width=span-(reset == nil ? 0:32)
         let n=Numeric(width:width,name:name,value:value,range:range,digits:digits,step:by,log:log,openRange:open,
                       unit:unit,axis:axis,large:!pro) { [weak self] v in
@@ -165,6 +175,7 @@ final class Inspector: Surface {
             self.update()
         }
         n.toolTip=tip
+        n.isEnabled=enabled
         sheet.put(n,inset,y,width,23).autoresizingMask = .width
         if let reset {
             actionButton(reset.title,"arrow.counterclockwise",at:y-3) {
@@ -226,7 +237,7 @@ final class Inspector: Surface {
         control.controlSize=pro ? .mini:.small
         control.setAccessibilityLabel(L("Film simulation"))
         sheet.put(control,inset+span-35,top+5,34,22).autoresizingMask = .minXMargin
-        guard film.enabled else { return }
+        guard film.enabled || !pro else { return }
         let films=Stock.bySpeed
         guard !films.isEmpty else { hint(L("Missing film data.")); return }
         let i=films.firstIndex(where:{$0.id==film.stockID}) ?? 0
@@ -236,7 +247,7 @@ final class Inspector: Surface {
             return stock.name+"   ·   "+type
         }
         let boundaries=IndexSet(films.indices.dropFirst().filter { films[$0-1].series != films[$0].series })
-        menu("",titles,i,separators:boundaries) {
+        menu("",titles,i,separators:boundaries,enabled:film.enabled) {
             $0.recipe.film.stockID=films[$1].id; $0.update(true)
         }
         if negative {
@@ -255,7 +266,7 @@ final class Inspector: Surface {
                 }
             }
         } else {
-            num(L("Light box"),film.lightboxNits,203...4000,unit:"nit",
+            num(L("Light box"),film.lightboxNits,203...4000,unit:"nit",enabled:film.enabled,
                 tip:L("D50 transmission scan. No ADX10 or ACES output transform.")) { $0.recipe.film.lightboxNits=$1 }
         }
         if pro && !films[i].monochrome {
@@ -267,8 +278,8 @@ final class Inspector: Surface {
 
     private func textureControls() {
         let t=recipe.film.texture
-        toggle(L("Film texture"),t.enabled) { $0.recipe.film.texture.enabled=$1; $0.update(true) }
-        guard t.enabled else { return }
+        toggle(L("Film texture"),t.enabled,enabled:recipe.film.enabled,
+               detail:pro ? nil:L("Grain, halation, MTF")) { $0.recipe.film.texture.enabled=$1; $0.update(true) }
         if !pro {
             let formats=FilmFormat.allCases
             let preset=formats.firstIndex { $0.rawValue==t.formatMM }
@@ -285,12 +296,14 @@ final class Inspector: Surface {
                 popup.lastItem?.isHidden=true
             }
             popup.font = .systemFont(ofSize:bodySize)
+            popup.isEnabled=recipe.film.enabled && t.enabled
             popup.setAccessibilityLabel(L("Format"))
-            sheet.put(label(L("Format"),bodySize),inset,y+5,102,18)
+            sheet.put(label(L("Format"),bodySize,popup.isEnabled ? Palette.text:Palette.quiet),inset,y+5,102,18)
             sheet.put(popup,inset+101,y,span-98,27).autoresizingMask = .width
             y+=row+1
             return
         }
+        guard t.enabled else { return }
         let scale=label("",10.5,Palette.dim,.medium,mono:true,align:.right)
         func updateScale(_ mm:Float) { scale.stringValue=fmt("Scale %.2f×",FilmFormat.standard.rawValue/mm) }
         updateScale(t.formatMM)
