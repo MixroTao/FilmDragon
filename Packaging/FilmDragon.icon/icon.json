@@ -1,0 +1,144 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "extended-srgb:0.88000,0.21500,0.02600,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "extended-srgb:0.14500,0.03800,0.01300,1.00000"
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": "automatic"
+    }
+  ],
+  "groups": [
+    {
+      "name": "04 Transmitted light",
+      "layers": [
+        {
+          "name": "04 Backlight",
+          "image-name": "04-Light.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": "system-light"
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.06
+      }
+    },
+    {
+      "name": "03 Perforation",
+      "layers": [
+        {
+          "name": "03 Cut edge",
+          "image-name": "03-Edge.svg",
+          "glass": true,
+          "opacity": 0.95
+        }
+      ],
+      "lighting": "individual",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "02 Diffusion",
+      "layers": [
+        {
+          "image-name": "02-Halo.svg",
+          "name": "02 Diffusion",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0.82
+            },
+            {
+              "appearance": "dark",
+              "value": 0.75
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.48
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "01 Orange mask",
+      "layers": [
+        {
+          "image-name": "01-Emulsion.png",
+          "name": "01 Emulsion",
+          "glass": false,
+          "position": {
+            "scale": 0.8165869218500797,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0.54
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.32
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

@@ -1,0 +1,31 @@
+FilmDragon · 2026-12-15
+Derived from spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm
+Modified by the FilmDragon project.
+Revision 3bb2c2d2801ff68b92019cf1dbcbb133d60832bc. CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+Stocks.json and any derived profile tables are distributed under CC BY-SA 4.0.
+Changes: retained the 20 filming stocks. Extracted 256-point D-min subtracted
+dye-density curves and dye spectra. Interpolated missing spectral samples and
+held measured endpoints. Reduced Mallett 2019 basis, D55 or incandescent and
+sensitivity to a linear Rec.2020-to-emulsion matrix. Folded base transmittance
+and interpolated APD measurement weights or D50/2° CMFs into scanner weights.
+No print stock, halation, auto-exposure, grain or spatial correction baked in.
+
+2026-12-15 revision 2
+Replaced the Mallett projection with Spektrafilm's Hanatos 2025 irradiance
+table (Git blob 7b81b9d23f8f4c599c6b2ae3d949e9a2d6f3c38a) integrated against
+each profile's spectral sensitivity and normalized erf4 window. Spectral.rgb16f
+has the same credit and CC BY-SA 4.0 terms as Stocks.json. Replaced the camera
+matrix with the D65 BT.2020 to reference XYZ transform (CAT16). Added spectral
+gray references and non-spatial DIR interlayer coupling. Preserved the original
+author, URL and license above. No manufacturer endorsement is implied.
+
+2026-12-15 revision 3
+Emulsions.json is derived by FilmDragon from the same 20 spektrafilm
+profiles by Andrea Volpato under CC BY-SA 4.0. The profile keys, film
+use and antihalation classes are retained. Each stock includes 256
+samples of the three density curves for each of three dye layers, rounded
+to eight decimal places. The application indexes these by developed dye
+density to drive the grain model. The spatial processing is performed at
+render time and is not baked into the spectral or ACES tables.
+https://github.com/andreavolpato/spektrafilm

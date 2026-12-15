@@ -1,0 +1,405 @@
+import AppKit
+import UniformTypeIdentifiers
+#if SWIFT_PACKAGE
+import FilmCore
+#endif
+
+final class DragHeader:Surface {
+    override var mouseDownCanMoveWindow:Bool { true }
+    override func mouseDown(with event:NSEvent) { window?.performDrag(with:event) }
+}
+
+final class Workspace:Surface {
+    var arrange:()->Void={}
+    override func layout() { super.layout(); arrange() }
+}
+
+final class Studio:NSObject,NSWindowDelegate {
+    let window:NSWindow
+    let root=Workspace(color:Palette.back)
+    let canvas=Canvas()
+    let inspector=Inspector()
+    let header=DragHeader(color:Palette.bar)
+    let footer=Surface(color:Palette.bar)
+    let status=Surface(color:Palette.back)
+    let headerLine=Surface(color:Palette.line)
+    let rule=Surface(color:Palette.line)
+    let footerLine=Surface(color:Palette.line)
+    let mark=NSImageView()
+    let title=label("FilmDragon",13,Palette.text,.semibold)
+    let file=label("",12,Palette.text,.medium,align:.center)
+    let metadata=label("",10.5,Palette.dim,mono:true,align:.center)
+    let screen=label("",10.5,Palette.dim,.medium,mono:true)
+    let detail=label("",10.5,Palette.dim,.regular,mono:true,align:.right)
+    let count=label("",11,Palette.dim,.medium,mono:true)
+    let outputName=label("",11.5,Palette.text,.medium,mono:true,align:.right)
+    let folderName=label("",10.5,Palette.dim,align:.right)
+    let indicator=NSProgressIndicator()
+    let progress=NSProgressIndicator()
+    let loading=NSProgressIndicator()
+    lazy var mode=NSSegmentedControl(labels:["HDR","SDR",L("Compare")],trackingMode:.selectOne,target:self,action:#selector(changeMode))
+    lazy var exportButton=Button(L("Export"),"square.and.arrow.up",.primary) { [weak self] in self?.export() }
+    lazy var zoomButton=Button("","plus.magnifyingglass",.plain) { [weak self] in self?.canvas.toggleZoom() }
+    lazy var sync=Button(L("Apply to all"),"square.stack.3d.up",.plain) { [weak self] in self?.syncAll() }
+    lazy var logs=Button("","list.bullet.rectangle",.plain) { [weak self] in self?.showLog() }
+    lazy var browse=Button("","folder",.raised) { [weak self] in self?.chooseFolder() }
+    lazy var clearFolder=Button("","xmark.circle",.plain) { [weak self] in self?.folder=nil }
+    lazy var reveal=Button("", "folder.badge.magnifyingglass",.plain) { [weak self] in self?.revealResults() }
+    lazy var filmstrip=Filmstrip(plus:{ [weak self] in self?.choose() },minus:{ [weak self] in self?.remove() },
+                                  reset:{ [weak self] in self?.remove(all:true) })
+    let renderer:Renderer
+    let worker=PreviewWorker()
+    let thumbs=OperationQueue()
+    var shots=[Shot]()
+    var current=0
+    var selection=Set<Int>()
+    var currentShot:Shot? { shots.indices.contains(current) ? shots[current]:nil }
+    var defaults=Recipe()
+    var recipe:Recipe { currentShot?.recipe(defaults.output) ?? defaults }
+    var batch:Batch?
+    var logText=""
+    var results=[URL]()
+    var folder:URL? { didSet { updateFolder() } }
+    var pending:DispatchWorkItem?
+    var ticket=0
+    var screenTimer:Timer?
+    var proofHeadroom:Float?
+    var decodedHeadroom:Float?
+
+    init(engine:Renderer) {
+        renderer=engine
+        defaults.output.delivery = .appleHEIC
+        window=NSWindow(contentRect:NSRect(x:0,y:0,width:1290,height:845),
+                        styleMask:[.titled,.resizable,.closable,.miniaturizable,.fullSizeContentView],
+                        backing:.buffered,defer:false)
+        super.init()
+        window.appearance=NSAppearance(named:.darkAqua)
+        window.backgroundColor=Palette.back
+        window.titlebarAppearsTransparent=true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground=false
+        window.title="FilmDragon"
+        window.isReleasedWhenClosed=false
+        window.delegate=self
+        window.contentMinSize=NSSize(width:960,height:620)
+        window.contentView=root
+        if let available=NSScreen.main?.visibleFrame {
+            window.setContentSize(.init(width:min(1390,max(1010,available.width*0.88)),
+                                        height:min(960,max(660,available.height*0.91))))
+        }
+        window.center()
+        window.initialFirstResponder=canvas
+        thumbs.maxConcurrentOperationCount=2
+        thumbs.qualityOfService = .utility
+        configure()
+        root.arrange={ [weak self] in self?.arrange() }
+        arrange()
+        updateFolder()
+        refreshSelection()
+        refreshScreen()
+        screenTimer=Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in self?.refreshScreen() }
+    }
+    func configure() {
+        for v in [header,status,footer,canvas,inspector,filmstrip,headerLine,footerLine,rule,loading] as [NSView] { root.addSubview(v) }
+        for v in [mark,title,file,metadata,mode,logs] as [NSView] { header.addSubview(v) }
+        for v in [screen,detail,zoomButton] as [NSView] { status.addSubview(v) }
+        for v in [count,outputName,folderName,browse,clearFolder,exportButton,indicator,progress,reveal,sync] as [NSView] {
+            footer.addSubview(v)
+        }
+        mark.image=NSApp.applicationIconImage
+        mark.imageScaling = .scaleProportionallyUpOrDown
+        file.lineBreakMode = .byTruncatingMiddle
+        mode.segmentStyle = .rounded
+        mode.selectedSegmentBezelColor=Palette.active
+        mode.selectedSegment=0
+        mode.controlSize = .small
+        mode.font = .systemFont(ofSize:11.5,weight:.medium)
+        mode.setAccessibilityLabel(L("Preview mode"))
+        for i in 0...2 { mode.setWidth(i == 2 ? 78:49,forSegment:i) }
+        outputName.setAccessibilityLabel(L("Output filename"))
+        outputName.lineBreakMode = .byTruncatingMiddle
+        outputName.isSelectable=true
+        folderName.lineBreakMode = .byTruncatingMiddle
+        folderName.setAccessibilityLabel(L("Save to"))
+        folderName.isSelectable=true
+        logs.toolTip=L("Export log")
+        browse.toolTip=L("Choose output folder")
+        reveal.toolTip=L("Show exports in Finder")
+        clearFolder.toolTip=L("Next to original")
+        zoomButton.toolTip=L("Zoom 2× or fit")
+        canvas.zoomChanged={ [weak self] zoom in
+            self?.zoomButton.image=symbol(zoom ? "minus.magnifyingglass":"plus.magnifyingglass",12)
+            self?.zoomButton.selected=zoom
+        }
+        for wheel in [indicator,loading] {
+            wheel.style = .spinning
+            wheel.controlSize = .small
+            wheel.isDisplayedWhenStopped=false
+        }
+        progress.isIndeterminate=false
+        progress.style = .bar
+        progress.isHidden=true
+        canvas.open={ [weak self] in self?.choose() }
+        canvas.receive={ [weak self] urls in self?.add(urls) }
+        filmstrip.selected={ [weak self] index,event in self?.select(index,event.modifierFlags) }
+        inspector.changed={ [weak self] in self?.edit($0) }
+        inspector.showNotes={ [weak self] in self?.notes() }
+        let d=UserDefaults.standard
+        if let path=d.string(forKey:"outputFolder"),FileManager.default.fileExists(atPath:path) {
+            folder=URL(fileURLWithPath:path,isDirectory:true)
+        }
+    }
+    func arrange() {
+        let w=root.bounds.width,h=root.bounds.height
+        let left=w-Inspector.width
+        let top:CGFloat=44,bottom:CGFloat=46,strip:CGFloat=shots.isEmpty ? 0:68
+        let readout:CGFloat=25
+        func place(_ v:NSView,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ height:CGFloat) {
+            v.frame=NSRect(x:x,y:y,width:width,height:height)
+        }
+        place(header,0,0,w,top)
+        place(headerLine,0,top-1,w,1)
+        place(mark,86,9,25,25)
+        place(title,115,13,85,20)
+        place(mode,w-236,9,185,26)
+        place(logs,w-40,8,30,27)
+        let infoWidth=max(0,w-500)
+        place(file,250,4,infoWidth,18)
+        place(metadata,250,23,infoWidth,17)
+        place(inspector,left,top,Inspector.width,h-top-bottom)
+        place(rule,left,top,1,h-top-bottom)
+        place(footer,0,h-bottom,w,bottom)
+        place(footerLine,0,h-bottom,w,1)
+        place(canvas,0,top,left,h-top-bottom-strip-readout)
+        place(loading,left-30,top+12,16,16)
+        place(status,0,h-bottom-strip-readout,left,readout)
+        place(screen,12,4,204,17)
+        place(detail,220,4,left-257,17)
+        place(zoomButton,left-32,0,26,24)
+        filmstrip.isHidden=shots.isEmpty
+        place(filmstrip,0,h-bottom-strip,left,strip)
+        place(count,batch == nil ? 14:36,15,201,18)
+        place(sync,223,9,120,27)
+        place(indicator,13,15,16,16)
+        place(progress,0,0,w,3)
+        let nameX:CGFloat=shots.count>1 ? 350:244
+        let nameWidth=max(0,w-316-nameX)
+        place(outputName,nameX,6,nameWidth,18)
+        place(folderName,nameX,outputName.stringValue.isEmpty ? 16:24,nameWidth,16)
+        place(clearFolder,w-313,10,25,26)
+        place(browse,w-283,10,30,26)
+        place(reveal,w-248,10,30,26)
+        place(exportButton,w-208,8,195,30)
+    }
+    func refreshScreen() {
+        let room=window.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1
+        if let content=proofHeadroom {
+            screen.stringValue=fmt("Display %.2f× · File %.2f×",Double(room),Double(content))
+        } else {
+            screen.stringValue=room>1.005 ? fmt("Display EDR  %.2f×",Double(room)):L("SDR display · 1.00×")
+        }
+        screen.textColor=room>1.005 ? Palette.accent:Palette.dim
+        screen.toolTip=L("HDR diffuse white · 203 nit")
+        if let file=proofHeadroom, let decoded=decodedHeadroom, abs(file-decoded)>0.005 {
+            screen.toolTip?.append("\n"+fmt("System preview headroom %.2f× · File headroom %.2f×",Double(decoded),Double(file)))
+        }
+    }
+    func windowDidChangeScreen(_ notification:Notification) { refreshScreen() }
+    func windowShouldClose(_ sender:NSWindow)->Bool {
+        if batch != nil { window.miniaturize(nil); return false }
+        return true
+    }
+    @objc func changeMode() { canvas.mode=mode.selectedSegment }
+    func setMode(_ i:Int) { mode.selectedSegment=i; changeMode() }
+    func updateFolder() {
+        folderName.stringValue=folder?.lastPathComponent ?? L("Next to original")
+        folderName.toolTip=folder?.path ?? L("Next to original")
+        clearFolder.isHidden=folder==nil
+        refreshOutputName()
+        UserDefaults.standard.set(folder?.path,forKey:"outputFolder")
+    }
+    func chooseFolder() {
+        let dialog=NSOpenPanel()
+        dialog.canChooseFiles=false; dialog.canChooseDirectories=true; dialog.canCreateDirectories=true
+        dialog.prompt=L("Select folder")
+        dialog.directoryURL=folder ?? currentShot?.url.deletingLastPathComponent()
+        dialog.beginSheetModal(for:window) { [weak self] response in if response == .OK { self?.folder=dialog.url } }
+    }
+    func choose() {
+        let panel=NSOpenPanel()
+        panel.allowedContentTypes=[UTType(filenameExtension:"dng") ?? .rawImage]
+        panel.allowsMultipleSelection=true
+        panel.prompt=L("Import DNG")
+        panel.beginSheetModal(for:window) { [weak self] response in
+            if response == .OK { self?.add(panel.urls) }
+        }
+    }
+    func add(_ urls:[URL]) {
+        let valid=urls.map(\.standardizedFileURL).filter { $0.pathExtension.lowercased()=="dng" }
+        guard let first=valid.first else { alert(L("Select one or more DNG files.")); return }
+        var existing=Set(shots.map(\.url))
+        for url in valid where existing.insert(url).inserted {
+            let shot=Shot(url,defaults)
+            shots.append(shot)
+            thumbs.addOperation { [weak self,weak shot] in
+                autoreleasepool {
+                    guard let s=CGImageSourceCreateWithURL(url as CFURL,nil) else { return }
+                    let options:[CFString:Any]=[kCGImageSourceThumbnailMaxPixelSize:200,
+                        kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceCreateThumbnailFromImageIfAbsent:true]
+                    let thumb=CGImageSourceCreateThumbnailAtIndex(s,0,options as CFDictionary)
+                    DispatchQueue.main.async {
+                        guard let shot,shot.thumb==nil else { return }
+                        shot.thumb=thumb; self?.filmstrip.refresh(shot)
+                    }
+                }
+            }
+        }
+        select(shots.firstIndex { $0.url==first } ?? 0,[])
+        window.makeKeyAndOrderFront(nil)
+    }
+    func select(_ index:Int,_ modifiers:NSEvent.ModifierFlags) {
+        guard shots.indices.contains(index) else { return }
+        if modifiers.contains(.shift) {
+            selection=Set(min(current,index)...max(current,index))
+        } else if modifiers.contains(.command) {
+            if selection.contains(index),selection.count>1 {
+                selection.remove(index)
+                if index==current { current=selection.min()! }
+                refreshSelection()
+                return
+            }
+            selection.insert(index)
+        } else { selection=[index] }
+        current=index
+        refreshSelection()
+    }
+    func remove(all:Bool=false) {
+        guard batch==nil else { NSSound.beep(); return }
+        if all { shots=[]; thumbs.cancelAllOperations() }
+        else { for i in selection.sorted(by:>) where shots.indices.contains(i) { shots.remove(at:i) } }
+        current=max(0,min(shots.count-1,current))
+        selection=shots.isEmpty ? []:[current]
+        worker.purge()
+        refreshSelection()
+    }
+    func syncAll() {
+        guard let active=currentShot else { return }
+        for shot in shots { shot.film=active.film; shot.develop=active.develop; shot.result=nil }
+        refreshOutputName()
+        filmstrip.reload(shots,selection,focus:current)
+        count.stringValue=fmt("Applied to %d photos",shots.count)
+    }
+    func refreshSelection() {
+        pending?.cancel()
+        ticket+=1
+        canvas.empty=shots.isEmpty
+        proofHeadroom=nil
+        refreshScreen()
+        canvas.clear()
+        loading.stopAnimation(nil)
+        filmstrip.reload(shots,selection,focus:current)
+        root.needsLayout=true
+        inspector.display(recipe,currentShot?.info)
+        mode.isEnabled = !shots.isEmpty
+        zoomButton.isHidden=shots.isEmpty
+        sync.isHidden=shots.count<2 || batch != nil
+        file.stringValue=currentShot?.url.lastPathComponent ?? ""
+        file.toolTip=currentShot?.url.path
+        metadata.stringValue=""
+        detail.stringValue=""
+        detail.toolTip=nil
+        refreshOutputName()
+        refreshCount()
+        if currentShot != nil { preview() }
+    }
+    func refreshOutputName() {
+        let value=currentShot.map { current in
+            if folder != nil && shots.count>1 {
+                return exportJobs().first(where: { $0.shot===current })?.target.lastPathComponent ?? ""
+            }
+            return recipe.exportName(for:current.url)
+        } ?? ""
+        outputName.stringValue=value
+        outputName.toolTip=value
+    }
+    func refreshCount() {
+        guard batch==nil else { return }
+        count.stringValue=shots.isEmpty ? "":fmt("%d of %d  ·  %d selected",current+1,shots.count,selection.count)
+        exportButton.title=selection.count>1 ? fmt("Export selected (%d)",selection.count) :
+            (shots.count>1 ? fmt("Export all (%d)",shots.count):
+                (defaults.output.delivery == .appleHEIC ? L("Export HDR HEIC"):L("Export HDR JPEG")))
+        exportButton.isEnabled = !shots.isEmpty
+        reveal.isHidden=results.isEmpty
+    }
+    func edit(_ r:Recipe) {
+        let prior=recipe
+        defaults.output=r.output
+        if prior.output.delivery != r.output.delivery { refreshCount() }
+        if let shot=currentShot {
+            shot.film=r.film; shot.develop=r.develop
+            shot.result=nil
+            filmstrip.refresh(shot)
+            if prior.film.enabled != r.film.enabled || prior.film.stockID != r.film.stockID ||
+                prior.output.delivery != r.output.delivery || prior.output.mono != r.output.mono {
+                refreshOutputName()
+            }
+        } else { defaults=r; return }
+        var a=prior.output,b=r.output
+        func removeBatchOptions(_ o:inout Output) {
+            o.verbose=false; o.overwrite=false; o.parallel=2
+        }
+        removeBatchOptions(&a); removeBatchOptions(&b)
+        if prior.develop != r.develop || prior.film != r.film || a != b { preview(debounce:true) }
+    }
+    func preview(debounce:Bool=false) {
+        guard let shot=currentShot else { return }
+        pending?.cancel()
+        ticket+=1
+        let generation=ticket
+        let r=recipe
+        let task=DispatchWorkItem { [weak self,weak shot] in
+            guard let self,let shot,self.ticket==generation else { return }
+            self.loading.startAnimation(nil)
+            self.worker.request(shot.url,recipe:r,engine:self.renderer) { [weak self,weak shot] reply in
+                guard let self,let shot,self.ticket==generation else { return }
+                self.loading.stopAnimation(nil)
+                switch reply {
+                case .success(let pic):
+                    self.canvas.setImages(hdr:pic.hdr,sdr:pic.sdr)
+                    self.proofHeadroom=pic.fileHeadroom
+                    self.decodedHeadroom=pic.hdr.contentHeadroom
+                    self.refreshScreen()
+                    if shot.info==nil { shot.info=pic.info; self.inspector.display(self.recipe,pic.info) }
+                    self.inspector.stats(pic.stats)
+                    self.metadata.stringValue=pic.info.camera+"    ·    "+pic.info.dimensions
+                    let rawPath = r.develop.useOOTF ? "RAW · BT.2100 OOTF" : L("Linear RAW")
+                    let route = r.film.enabled ? Stock.catalog.first { $0.id==r.film.stockID }?.name ?? "" : rawPath
+                    let proofSize="    ·    \(pic.hdr.width) × \(pic.hdr.height)"
+                    self.detail.stringValue=route+"    ·    "+r.output.delivery.rawValue+"    ·    203 nit"+proofSize
+                    self.detail.toolTip=self.detail.stringValue
+                    shot.failed=false
+                    if let reduced=thumbnail(pic.sdr) { shot.thumb=reduced }
+                case .failure(let error):
+                    self.proofHeadroom=nil
+                    self.refreshScreen()
+                    self.canvas.clear(error.localizedDescription)
+                    shot.failed=true
+                }
+                self.filmstrip.refresh(shot)
+            }
+        }
+        pending=task
+        DispatchQueue.main.asyncAfter(deadline:.now()+(debounce ? 0.075:0),execute:task)
+    }
+}
+
+private func thumbnail(_ im:CGImage) -> CGImage? {
+    let factor=min(1,200/Double(max(im.width,im.height)))
+    let w=max(1,Int(Double(im.width)*factor)),h=max(1,Int(Double(im.height)*factor))
+    let space=CGColorSpace(name:CGColorSpace.displayP3)!
+    guard let c=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:space,
+                          bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    c.interpolationQuality = .medium
+    c.draw(im,in:CGRect(x:0,y:0,width:w,height:h))
+    return c.makeImage()
+}

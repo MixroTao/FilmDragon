@@ -1,0 +1,17 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "FilmDragon",
+    platforms: [.macOS(.v15)],
+    products: [
+        .executable(name: "FilmDragon", targets: ["FilmDragon"]),
+        .executable(name: "DragonCheck", targets: ["DragonCheck"])
+    ],
+    targets: [
+        .target(name: "FilmCore", resources: [.copy("Tables")]),
+        .executableTarget(name: "FilmDragon", dependencies: ["FilmCore"]),
+        .executableTarget(name: "DragonCheck", dependencies: ["FilmCore"], path: "Checks")
+    ],
+    swiftLanguageModes: [.v5]
+)

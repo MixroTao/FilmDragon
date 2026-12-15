@@ -1,0 +1,209 @@
+import AppKit
+import ImageIO
+#if SWIFT_PACKAGE
+import FilmCore
+#endif
+
+final class Shot {
+    let url:URL
+    var info:CameraInfo?
+    var develop:Develop
+    var film:Film
+    var thumb:CGImage?
+    var result:URL?
+    var failed=false
+    init(_ url:URL,_ recipe:Recipe) {
+        self.url=url; develop=recipe.develop; film=recipe.film
+    }
+    func recipe(_ output:Output) -> Recipe {
+        var r=Recipe()
+        r.develop=develop; r.film=film; r.output=output
+        return r
+    }
+}
+
+final class Thumb:Surface {
+    weak var shot:Shot?
+    let picture=NSImageView()
+    let status=NSImageView()
+    var choose:(NSEvent)->Void = { _ in }
+    init(_ shot:Shot,selected:Bool) {
+        self.shot=shot
+        super.init(color:Palette.back,radius:4)
+        stroke(selected ? Palette.accent:Palette.line,selected ? 1.5:1)
+        put(picture,3,3,66,38)
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        let name=put(label(shot.url.deletingPathExtension().lastPathComponent,9.5,
+                           selected ? Palette.accent:Palette.dim,.medium,align:.center),3,42,66,13)
+        name.lineBreakMode = .byTruncatingMiddle
+        put(status,54,4,14,14)
+        toolTip=shot.url.lastPathComponent
+        refresh()
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    func refresh() {
+        guard let shot else { return }
+        if let cg=shot.thumb { picture.image=NSImage(cgImage:cg,size:NSSize(width:cg.width,height:cg.height)) }
+        else { picture.image=symbol("photo",16); picture.contentTintColor=Palette.dim }
+        status.image=shot.failed ? symbol("exclamationmark.triangle.fill",13) : (shot.result == nil ? nil:symbol("checkmark.circle.fill",13))
+        status.contentTintColor=shot.failed ? .systemOrange:Palette.accent
+    }
+    override func hitTest(_ point:NSPoint) -> NSView? { frame.contains(point) ? self:nil }
+    override func mouseDown(with event:NSEvent) { choose(event) }
+}
+final class Filmstrip:Surface {
+    private let scroll=NSScrollView()
+    private let strip=Surface()
+    private let add:Button
+    private let remove:Button
+    private let clear:Button
+    private var cards=[Thumb]()
+    var selected: (Int,NSEvent)->Void = { _,_ in }
+    init(plus:@escaping()->Void,minus:@escaping()->Void,reset:@escaping()->Void) {
+        add=Button("","plus",.raised,action:plus)
+        remove=Button("","minus",.raised,action:minus)
+        clear=Button("","trash",.plain,action:reset)
+        super.init(color:Palette.bar)
+        scroll.drawsBackground=false
+        scroll.hasHorizontalScroller=true
+        scroll.autohidesScrollers=true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView=strip
+        addSubview(scroll)
+        addSubview(add); addSubview(remove); addSubview(clear)
+        add.toolTip=L("Import DNG")
+        remove.toolTip=L("Remove selected")
+        clear.toolTip=L("Clear filmstrip")
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        add.frame=NSRect(x:10,y:7,width:26,height:24)
+        remove.frame=NSRect(x:10,y:36,width:26,height:24)
+        scroll.frame=NSRect(x:47,y:5,width:max(0,bounds.width-88),height:60)
+        clear.frame=NSRect(x:bounds.width-34,y:20,width:26,height:27)
+    }
+    func reload(_ shots:[Shot],_ selection:Set<Int>,focus:Int) {
+        cards.forEach { $0.removeFromSuperview() }
+        strip.frame=NSRect(x:0,y:0,width:max(1,shots.count)*78,height:58)
+        cards=shots.enumerated().map { i,shot in
+            let view=Thumb(shot,selected:selection.contains(i))
+            view.choose={ [weak self] in self?.selected(i,$0) }
+            return strip.put(view,CGFloat(i)*78,0,72,57)
+        }
+        if cards.indices.contains(focus) { strip.scrollToVisible(cards[focus].frame) }
+    }
+    func refresh(_ shot:Shot) { cards.first { $0.shot===shot }?.refresh() }
+}
+
+final class PreviewWorker {
+    private let queue=OperationQueue()
+    private var source: (url:URL, settings:Develop, pixels:RawFrame, info:CameraInfo)?
+    init() { queue.maxConcurrentOperationCount=1; queue.qualityOfService = .userInitiated }
+    func purge() {
+        queue.cancelAllOperations()
+        queue.addOperation { [weak self] in self?.source=nil }
+    }
+    struct Preview {
+        let hdr:CGImage
+        let sdr:CGImage
+        let fileHeadroom:Float
+        let info:CameraInfo
+        let stats: (histogram:[Int],peak:Float,extended:Float)
+    }
+    func request(_ url:URL, recipe r:Recipe, engine:Renderer, completion:@escaping(Result<Preview,Error>)->Void) {
+        queue.cancelAllOperations()
+        let work=BlockOperation()
+        work.addExecutionBlock { [weak work,weak self] in
+            guard let self, let work, !work.isCancelled else { return }
+            autoreleasepool {
+                do {
+                    var raw=r.develop
+                    raw.ev=0
+                    raw.useOOTF=false
+                    let pixels:RawFrame, info:CameraInfo
+                    if let last=self.source, last.url==url, last.settings==raw {
+                        pixels=last.pixels
+                        info=last.info
+                    } else {
+                        // Start at full RAW resolution. Apply the export size after film processing.
+                        pixels=try engine.decode(url,develop:raw)
+                        info=try Renderer.inspect(url)
+                        self.source=(url,raw,pixels,info)
+                    }
+                    guard !work.isCancelled else { return }
+                    let image=try engine.develop(pixels,recipe:r)
+                    guard !work.isCancelled else { return }
+                    // Proof the selected carrier and quality, not the fully
+                    // expanded linear master. This also previews mono gain.
+                    let encoded=try engine.encode(image)
+                    guard !work.isCancelled else { return }
+                    let pair=try encoded.displayImages()
+                    let preview=Preview(hdr:pair.hdr,sdr:pair.sdr,fileHeadroom:encoded.fileHeadroom,
+                                        info:info,stats:image.statistics())
+                    DispatchQueue.main.async { if !work.isCancelled { completion(.success(preview)) } }
+                } catch { DispatchQueue.main.async { if !work.isCancelled { completion(.failure(error)) } } }
+            }
+        }
+        queue.addOperation(work)
+    }
+}
+
+struct Job {
+    let shot:Shot
+    let source:URL
+    let target:URL
+    let recipe:Recipe
+}
+
+/// Each operation receives an immutable recipe snapshot. Cancel skips jobs
+/// that have not started and lets current encodes finish their atomic writes.
+final class Batch {
+    private let queue=OperationQueue()
+    private let group=DispatchGroup()
+    private(set) var cancelled=false
+    var progress: (Job,Error?,String)->Void = { _,_,_ in }
+    var finish: ()->Void = {}
+    func start(_ jobs:[Job],engine:Renderer) {
+        queue.maxConcurrentOperationCount=jobs.first?.recipe.output.parallel ?? 1
+        queue.qualityOfService = .userInitiated
+        for j in jobs {
+            group.enter()
+            let op=BlockOperation { [weak self] in
+                guard let self else { return }
+                autoreleasepool {
+                    let clock=ProcessInfo.processInfo
+                    let a=clock.systemUptime
+                    do {
+                        if !j.recipe.output.overwrite,FileManager.default.fileExists(atPath:j.target.path) {
+                            throw DragonError(L("File already exists. Overwrite is off."))
+                        }
+                        let img=try engine.render(j.source,recipe:j.recipe)
+                        let b=clock.systemUptime
+                        let jpeg=try engine.encode(img)
+                        try jpeg.write(to:j.target,overwrite:j.recipe.output.overwrite)
+                        var message=fmt("%@  ·  %.2f s",j.target.lastPathComponent,clock.systemUptime-a)
+                        message+="  ·  \(img.width) × \(img.height) px"
+                        if j.recipe.output.verbose,let low=jpeg.minimumGain,let high=jpeg.maximumGain {
+                            message+="\n"+fmt("Render %.2fs · Base %.2fs · Gain %.2fs · Pack %.2fs",b-a,
+                                          jpeg.timings[0],jpeg.timings[1],jpeg.timings[2])
+                            message+="\n"+fmt("Gain map %d × %d · %.2f to %.2f stops",jpeg.mapWidth,jpeg.mapHeight,
+                                            low,high)
+                        } else if j.recipe.output.verbose {
+                            message+="\n"+fmt("Render %.2fs · Apple HDR %.2fs · Mono %d × %d",b-a,
+                                             jpeg.timings[0],jpeg.mapWidth,jpeg.mapHeight)
+                        }
+                        let log=message
+                        DispatchQueue.main.async { self.progress(j,nil,log) }
+                    } catch {
+                        DispatchQueue.main.async { self.progress(j,error,j.source.lastPathComponent+" — "+error.localizedDescription) }
+                    }
+                }
+            }
+            op.completionBlock={ [group] in group.leave() }
+            queue.addOperation(op)
+        }
+        group.notify(queue:.main) { [weak self] in self?.finish() }
+    }
+    func cancel() { cancelled=true; queue.cancelAllOperations() }
+}

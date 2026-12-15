@@ -1,0 +1,42 @@
+FilmDragon
+Copyright (C) 2026 FilmDragon contributors
+https://github.com/MixroTao/FilmDragon
+
+FilmDragon software is distributed under the GNU General Public License,
+version 3 only (SPDX GPL-3.0-only), without warranty. You may redistribute
+and modify it under those terms. See LICENSE in the source tree or
+SPEKTRAFILM_CODE_LICENSE.txt in this directory for the complete GPLv3.
+The distribution disk image includes the matching source archive.
+
+Film simulation
+Derived from spektrafilm by Andrea Volpato
+https://github.com/andreavolpato/spektrafilm
+Revision 3bb2c2d2801ff68b92019cf1dbcbb133d60832bc
+Modified by the FilmDragon project on 2026-12-15. FilmDragon uses Swift
+and Metal for spectral exposure, DIR development, halation and grain,
+with its own scan, exposure-dependent gray balance and HDR output paths.
+The upstream software is licensed under GPLv3.
+
+Stocks.json, Emulsions.json and Spectral.rgb16f are adapted profile data.
+Licensed CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+See SPEKTRAFILM_LICENSE.txt and CHANGELOG.txt for terms and modifications.
+
+The four ACES 2 tables are sampled from OpenColorIO 2.5.2 built-in transforms.
+https://github.com/AcademySoftwareFoundation/OpenColorIO
+See OCIO_LICENSE.txt. ACES2065-1 inputs use the log2(1 + 1024 * x) / 18
+shaper and 65 samples per axis. Red changes fastest. The stored output is
+little-endian half precision RGB, Rec.2100 PQ, with the specified peak in nits.
+
+The colorimetric calculations use reference data from Colour including
+the standard observer, illuminants, and color adaptation matrices.
+https://github.com/colour-science/colour
+See COLOUR_LICENSE.txt. Academy Printing Density measurement weights
+follow the numerical data accompanying SMPTE ST 2065-2:2020.
+
+Ultra HDR workflow and mathematical reference by OwenYou
+https://github.com/OwenYou/hdr-tiff-to-uhdr-jpg
+Revision ae064afa11e4f764158f374187c49c9680633f7b
+FilmDragon implements its own Swift and Metal pipeline and container writer.
+The distribution includes no OwenYou Python sources, libultrahdr binaries
+or libjpeg-turbo. JPEG streams are encoded with Apple Image I/O.

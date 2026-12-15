@@ -1,0 +1,217 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import ImageIO
+import Metal
+import Foundation
+import simd
+
+public final class RawFrame {
+    public let width, height: Int
+    let linear: MTLBuffer
+    init(width: Int, height: Int, linear: MTLBuffer) {
+        self.width=width
+        self.height=height
+        self.linear=linear
+    }
+}
+
+public final class Frame {
+    public let width, height: Int
+    public let output: Output
+    let hdr, base: MTLBuffer
+    init(_ w: Int, _ h: Int, _ o: Output, _ hdr: MTLBuffer, _ sdr: MTLBuffer) {
+        width=w
+        height=h
+        output=o
+        self.hdr=hdr
+        base=sdr
+    }
+    public func hdrValue(x: Int, y: Int) -> SIMD3<Float> {
+        RGB(hdr.contents().assumingMemoryBound(to: HalfPixel.self)[y*width+x])
+    }
+    public func baseValue(x: Int, y: Int) -> SIMD3<Float> {
+        RGB(base.contents().assumingMemoryBound(to: BytePixel.self)[y*width+x])/255
+    }
+    public func statistics() -> (histogram: [Int], peak: Float, extended: Float) {
+        var bins=[Int](repeating:0,count:144)
+        var peak: Float=0
+        var bright=0
+        let step=max(1, width*height/160000)
+        let p=hdr.contents().assumingMemoryBound(to:HalfPixel.self)
+        var total=0
+        for i in stride(from:0,to:width*height,by:step) {
+            let pixel = RGB(p[i])
+            let level = pixel.maxChannel
+            if !level.isFinite { continue }
+            peak=max(peak,level)
+            if level > 1 { bright += 1 }
+            let luma=dot(pixel,[0.22897456,0.69173852,0.07928691])
+            let k = Int((log2f(max(luma,0.0009765625))+10)*9)
+            bins[min(143,max(0,k))] += 1
+            total += 1
+        }
+        return (bins, peak, Float(bright)/Float(max(1,total)))
+    }
+}
+
+public final class Renderer {
+    let gpu: GPU
+    private let tables = Tables()
+    public var deviceName: String { gpu.device.name }
+    public init() throws { gpu = try GPU() }
+
+    private static func filter(_ url: URL) throws -> CIRAWFilter {
+        guard url.pathExtension.lowercased()=="dng", let raw=CIRAWFilter(imageURL:url) else {
+            throw DragonError("The system RAW decoder could not open this DNG.")
+        }
+        return raw
+    }
+
+    public static func inspect(_ url: URL) throws -> CameraInfo {
+        let raw = try filter(url)
+        let swap = raw.orientation.rawValue >= 5
+        let size = raw.nativeSize
+        let tiff = raw.properties[kCGImagePropertyTIFFDictionary as String] as? [String:Any]
+        var supported = false
+        if #available(macOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
+        return CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
+                          temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
+                          camera:tiff?[kCGImagePropertyTIFFModel as String] as? String ?? "DNG",
+                          recoverySupported:supported)
+    }
+
+    public func decode(_ url: URL, develop d: Develop, maxEdge: Int? = nil) throws -> RawFrame {
+        let raw = try Self.filter(url)
+        if let maxEdge {
+            let size = raw.nativeSize
+            raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
+        }
+        // User EV is applied exactly once after demosaicing. The camera baseline
+        // remains the system value unless the user explicitly switches it off.
+        raw.exposure=0
+        if !d.useBaseline { raw.baselineExposure=0 }
+        raw.boostAmount=0
+        raw.boostShadowAmount=0
+        raw.shadowBias=0
+        raw.isGamutMappingEnabled=false
+        raw.extendedDynamicRangeAmount=0
+        if raw.isLocalToneMapSupported { raw.localToneMapAmount=0 }
+        if raw.isContrastSupported { raw.contrastAmount=0 }
+        if #available(macOS 26.0, *), raw.isHighlightRecoverySupported {
+            raw.isHighlightRecoveryEnabled=d.recoverHighlights
+        }
+        if let t=d.temperature { raw.neutralTemperature=t }
+        if let t=d.tint { raw.neutralTint=t }
+        guard let image = raw.outputImage else { throw DragonError("No RAW pixels. Check support for this camera and decoder.") }
+        let rect = image.extent.integral
+        guard !rect.isEmpty, rect.width<=65535, rect.height<=65535 else { throw DragonError("Unsupported image size.") }
+        let w=Int(rect.width), h=Int(rect.height)
+        let result = try gpu.buffer(w*h*8)
+        let target = CIRenderDestination(bitmapData:result.contents(),width:w,height:h,bytesPerRow:w*8,format:.RGBAh)
+        target.colorSpace=GPU.space
+        target.isFlipped=true
+        target.isClamped=false
+        target.alphaMode = .premultiplied
+        let task = try gpu.context.startTask(toRender:image,from:rect,to:target,at:.zero)
+        _ = try task.waitUntilCompleted()
+        let center=result.contents().assumingMemoryBound(to:HalfPixel.self)[(h/2)*w+w/2]
+        guard center.w > 0, HalfBits.read(center.x).isFinite else { throw DragonError("The RAW decoder returned an empty frame. Check Metal and camera support.") }
+        return RawFrame(width:w,height:h,linear:result)
+    }
+
+    public func develop(_ input: RawFrame, recipe: Recipe) throws -> Frame {
+        var r=recipe
+        r.output=recipe.output.resolved
+        let o=r.output, w=input.width, h=input.height
+        try o.validate()
+        let size=o.dimensions(width:w,height:h)
+        let resizing=size != (w,h)
+        let (film, gamut, sdr) = try tables.get(r,gpu)
+        let fx=r.film.texture
+        let spatial=film != nil && (fx.useHalation || fx.useGrain)
+        let c=BaseCurve(o)
+        let m=film?.model
+        let camera=(m?.camera ?? matrix_identity_float3x3).transpose
+        let inhibition=m?.inhibitor ?? matrix_identity_float3x3
+        let algorithm: Float = c.type == .reinhard ? 0 : (c.type == .clip ? 1 : 2)
+        let params: [SIMD4<Float>] = [
+            .init(exp2f(r.develop.ev), m == nil ? 0:1, m?.minimum ?? 0, m?.indexScale ?? 1),
+            .init(camera[0],0),.init(camera[1],0),.init(camera[2],0),
+            .init(c.white,c.c2,c.c3,algorithm),
+            .init(o.pipeline == .lut ? 1:0, o.gamut == .compress ? 1:0, c.gray ? 1:0, c.mono ? 1:0),
+            .init(ColorMath.slope,resizing ? 1:0),
+            .init(inhibition[0],0),.init(inhibition[1],0),.init(inhibition[2],0),
+            .init(m?.negative == true ? 1:0, r.film.strictADX ? 1:0, film?.odt != nil ? 1:0, r.film.lightboxNits/referenceWhite),
+            .init(Emulsion.firstExposure,Emulsion.samplesPerDecade,Float(m?.neutralGains.count ?? 0),
+                  r.develop.useOOTF ? ColorMath.sceneWhite:0),
+            .init(spatial ? 1:0,fx.useHalation ? 1:0,0,0)
+        ]
+        let source: MTLBuffer
+        if spatial, let film {
+            source=try TextureRenderer(gpu:gpu,width:w,height:h).process(input.linear,film,fx,params)
+        } else { source=input.linear }
+        let full=try gpu.buffer(w*h*8), base=try gpu.buffer(size.width*size.height*4)
+        try gpu.run("develop",count:w*h) { enc in
+            let buffers = [input.linear,full,base,film?.curves ?? input.linear,
+                           film?.scan ?? input.linear,gamut ?? input.linear,sdr ?? input.linear]
+            for (i,b) in buffers.enumerated() { enc.setBuffer(b,offset:0,index:i) }
+            enc.setBuffer(film?.sensor ?? input.linear,offset:0,index:8)
+            enc.setBuffer(film?.odt ?? input.linear,offset:0,index:9)
+            enc.setBuffer(source,offset:0,index:10)
+            enc.setBuffer(film?.neutralGains ?? input.linear,offset:0,index:11)
+            params.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:7) }
+        }
+        guard resizing else { return Frame(w,h,o,full,base) }
+        let small = try downsample(full,from:(w,h),to:size)
+        var curve=params[4], flags=params[5]
+        try gpu.run("finishResize",count:size.width*size.height) { enc in
+            enc.setBuffer(small,offset:0,index:0)
+            enc.setBuffer(base,offset:0,index:1)
+            enc.setBuffer(sdr ?? input.linear,offset:0,index:2)
+            enc.setBytes(&curve,length:16,index:3)
+            enc.setBytes(&flags,length:16,index:4)
+        }
+        return Frame(size.width,size.height,o,small,base)
+    }
+
+    /// Scale once, after film rendering, in extended linear light. SDR and
+    /// the gain map are both derived from this same final pixel grid.
+    private func downsample(_ buffer: MTLBuffer, from source: (Int,Int), to size: (Int,Int)) throws -> MTLBuffer {
+        let (w,h)=source, (width,height)=size
+        let pixels=Data(bytesNoCopy:buffer.contents(),count:w*h*8,deallocator:.custom { [buffer] _,_ in
+            withExtendedLifetime(buffer) {}
+        })
+        let image=CIImage(bitmapData:pixels,bytesPerRow:w*8,size:CGSize(width:w,height:h),
+                          format:.RGBAh,colorSpace:GPU.p3)
+        let lanczos=CIFilter.lanczosScaleTransform()
+        lanczos.inputImage=image.clampedToExtent()
+        lanczos.scale=Float(height)/Float(h)
+        lanczos.aspectRatio=(Float(width)/Float(w))/lanczos.scale
+        guard let reduced=lanczos.outputImage else { throw DragonError("Cannot resize the HDR image.") }
+        let result=try gpu.buffer(width*height*8)
+        let dest=CIRenderDestination(bitmapData:result.contents(),width:width,height:height,
+                                     bytesPerRow:width*8,format:.RGBAh)
+        dest.colorSpace=GPU.p3
+        dest.isClamped=false
+        dest.isFlipped=true
+        dest.alphaMode = .premultiplied
+        let rect=CGRect(x:0,y:0,width:width,height:height)
+        let task=try gpu.context.startTask(toRender:reduced,from:rect,to:dest,at:.zero)
+        _=try task.waitUntilCompleted()
+        return result
+    }
+
+    public func render(_ url: URL, recipe r: Recipe, maxEdge: Int? = nil) throws -> Frame {
+        try develop(decode(url,develop:r.develop,maxEdge:maxEdge),recipe:r)
+    }
+
+    /// Constructs a linear test target without passing through a camera profile.
+    public func target(width: Int, height: Int, sample: (Int, Int) -> SIMD3<Float>) throws -> RawFrame {
+        let pixels = try gpu.buffer(width*height*8)
+        let p = pixels.contents().assumingMemoryBound(to:HalfPixel.self)
+        for y in 0..<height {
+            for x in 0..<width { p[y*width+x] = sample(x,y).half }
+        }
+        return RawFrame(width:width,height:height,linear:pixels)
+    }
+}
