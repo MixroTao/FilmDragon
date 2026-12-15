@@ -8,7 +8,7 @@
   <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="130" height="30" alt="下载最新版 FilmDragon DMG"></a>
 </p>
 
-![FilmDragon 使用 Kodak Vision3 250D 胶片模拟预览 DNG 照片](Docs/Images/FilmDragon.png)
+![FilmDragon 1.10.0 的 Basic 界面，观片器放大酒杯上的气泡，右侧显示 Kodak Vision3 250D 胶片设置](Docs/Images/FilmDragon.png)
 
 # FilmDragon
 
