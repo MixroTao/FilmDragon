@@ -64,7 +64,7 @@ final class Application:NSObject,NSApplicationDelegate {
         entry(file,L("Remove selected"),"\u{8}",#selector(remove),[])
         entry(file,L("Clear filmstrip"),"\u{8}",#selector(clear),[.command,.shift])
         file.addItem(.separator())
-        entry(file,L("Export HDR photos"),"e",#selector(export))
+        entry(file,L("Export selected photos"),"e",#selector(export))
         entry(file,L("Export current photo"),"e",#selector(exportOne),[.command,.shift])
         entry(file,L("Export log"),"l",#selector(log))
         entry(file,L("Check HDR files")+"…","i",#selector(checkHDR),[.command,.shift])

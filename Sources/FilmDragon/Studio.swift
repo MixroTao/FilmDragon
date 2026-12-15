@@ -11,6 +11,8 @@ final class DragHeader:Surface {
 
 final class Workspace:Surface {
     var arrange:()->Void={}
+    var selectPhotos:()->Void={}
+    override func selectAll(_ sender:Any?) { selectPhotos() }
     override func layout() { super.layout(); arrange() }
 }
 
@@ -52,6 +54,7 @@ final class Studio:NSObject,NSWindowDelegate {
     let thumbs=OperationQueue()
     var shots=[Shot]()
     var current=0
+    private var anchor=0
     var selection=Set<Int>()
     var currentShot:Shot? { shots.indices.contains(current) ? shots[current]:nil }
     var defaults=Recipe()
@@ -141,7 +144,16 @@ final class Studio:NSObject,NSWindowDelegate {
         progress.isHidden=true
         canvas.open={ [weak self] in self?.choose() }
         canvas.receive={ [weak self] urls in self?.add(urls) }
-        filmstrip.selected={ [weak self] index,event in self?.select(index,event.modifierFlags) }
+        filmstrip.selected={ [weak self] index,flags in
+            guard let self else { return }
+            self.window.makeFirstResponder(self.canvas)
+            self.select(index,flags)
+        }
+        root.selectPhotos={ [weak self] in
+            guard let self, !self.shots.isEmpty else { return }
+            self.selection=Set(self.shots.indices)
+            self.refreshPicks()
+        }
         inspector.changed={ [weak self] in self?.edit($0) }
         let d=UserDefaults.standard
         if let path=d.string(forKey:"outputFolder"),FileManager.default.fileExists(atPath:path) {
@@ -253,30 +265,48 @@ final class Studio:NSObject,NSWindowDelegate {
                 }
             }
         }
-        select(shots.firstIndex { $0.url==first } ?? 0,[])
+        current=shots.firstIndex { $0.url==first } ?? 0
+        anchor=current
+        selection=[current]
+        refreshSelection()
         window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(canvas)
     }
     func select(_ index:Int,_ modifiers:NSEvent.ModifierFlags) {
         guard shots.indices.contains(index) else { return }
+        let previous=current
         if modifiers.contains(.shift) {
-            selection=Set(min(current,index)...max(current,index))
+            let range=Set(min(anchor,index)...max(anchor,index))
+            selection=modifiers.contains(.command) ? selection.union(range):range
+            current=index
         } else if modifiers.contains(.command) {
-            if selection.contains(index),selection.count>1 {
-                selection.remove(index)
-                if index==current { current=selection.min()! }
-                refreshSelection()
-                return
+            if selection.remove(index) == nil {
+                selection.insert(index)
+                current=index
+            } else if current==index {
+                current=selection.min() ?? index
             }
-            selection.insert(index)
-        } else { selection=[index] }
-        current=index
-        refreshSelection()
+            anchor=current
+        } else {
+            selection=[index]
+            current=index
+            anchor=index
+        }
+        if current==previous { refreshPicks() } else { refreshSelection() }
+    }
+    private func refreshPicks() {
+        filmstrip.reload(shots,selection,focus:current)
+        refreshOutputName()
+        refreshCount()
+        root.needsLayout=true
     }
     func remove(all:Bool=false) {
         guard batch==nil else { NSSound.beep(); return }
+        guard all || !selection.isEmpty else { return }
         if all { shots=[]; thumbs.cancelAllOperations() }
         else { for i in selection.sorted(by:>) where shots.indices.contains(i) { shots.remove(at:i) } }
         current=max(0,min(shots.count-1,current))
+        anchor=current
         selection=shots.isEmpty ? []:[current]
         worker.purge()
         refreshSelection()
@@ -296,8 +326,7 @@ final class Studio:NSObject,NSWindowDelegate {
         refreshScreen()
         canvas.clear()
         loading.stopAnimation(nil)
-        filmstrip.reload(shots,selection,focus:current)
-        root.needsLayout=true
+        refreshPicks()
         inspector.display(recipe,currentShot?.info)
         mode.isEnabled = !shots.isEmpty
         zoomButton.isHidden=shots.isEmpty
@@ -307,8 +336,6 @@ final class Studio:NSObject,NSWindowDelegate {
         metadata.stringValue=""
         detail.stringValue=""
         detail.toolTip=nil
-        refreshOutputName()
-        refreshCount()
         if currentShot != nil { preview() }
     }
     func refreshOutputName() {
@@ -319,16 +346,13 @@ final class Studio:NSObject,NSWindowDelegate {
     func refreshCount() {
         guard batch==nil else { return }
         count.stringValue=shots.isEmpty ? "":fmt("%d of %d  ·  %d selected",current+1,shots.count,selection.count)
-        exportButton.title=selection.count>1 ? fmt("Export selected (%d)",selection.count) :
-            (shots.count>1 ? fmt("Export all (%d)",shots.count):
-                (defaults.output.delivery == .appleHEIC ? L("Export HDR HEIC"):L("Export HDR JPEG")))
-        exportButton.isEnabled = !shots.isEmpty
+        exportButton.title=shots.isEmpty ? L("Export"):fmt("Export selected (%d)",selection.count)
+        exportButton.isEnabled = !selection.isEmpty
         reveal.isHidden=results.isEmpty
     }
     func edit(_ r:Recipe) {
         let prior=recipe
         defaults.output=r.output
-        if prior.output.delivery != r.output.delivery { refreshCount() }
         if let shot=currentShot {
             shot.film=r.film; shot.develop=r.develop
             shot.result=nil
@@ -338,12 +362,7 @@ final class Studio:NSObject,NSWindowDelegate {
                 refreshOutputName()
             }
         } else { defaults=r; return }
-        // Batch-only settings do not change the preview.
-        var previous=prior
-        previous.output.verbose=r.output.verbose
-        previous.output.overwrite=r.output.overwrite
-        previous.output.parallel=r.output.parallel
-        if previous != r { preview(debounce:true) }
+        if prior != r { preview(debounce:true) }
     }
     func preview(debounce:Bool=false) {
         guard let shot=currentShot else { return }

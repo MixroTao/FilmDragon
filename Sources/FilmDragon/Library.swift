@@ -26,7 +26,8 @@ final class Thumb:Surface {
     weak var shot:Shot?
     let picture=NSImageView()
     let status=NSImageView()
-    var choose:(NSEvent)->Void = { _ in }
+    let pick=NSButton()
+    var choose:(NSEvent.ModifierFlags)->Void = { _ in }
     init(_ shot:Shot,selected:Bool) {
         self.shot=shot
         super.init(color:Palette.back,radius:4)
@@ -36,6 +37,22 @@ final class Thumb:Surface {
         let name=put(label(shot.url.deletingPathExtension().lastPathComponent,9.5,
                            selected ? Palette.accent:Palette.dim,.medium,align:.center),3,42,66,13)
         name.lineBreakMode = .byTruncatingMiddle
+        pick.title=""
+        pick.isBordered=false
+        pick.setButtonType(.toggle)
+        pick.imagePosition = .imageOnly
+        pick.image=symbol("circle",13)
+        pick.alternateImage=symbol("checkmark.circle.fill",13)
+        pick.state=selected ? .on:.off
+        pick.wantsLayer=true
+        pick.layer?.backgroundColor=NSColor.black.withAlphaComponent(0.64).cgColor
+        pick.layer?.cornerRadius=8
+        pick.contentTintColor = .white
+        pick.target=self
+        pick.action=#selector(togglePick)
+        pick.toolTip=L("Select photo")
+        pick.setAccessibilityLabel(L("Select photo")+" · "+shot.url.lastPathComponent)
+        put(pick,3,3,16,16)
         put(status,54,4,14,14)
         toolTip=shot.url.lastPathComponent
         refresh()
@@ -45,11 +62,15 @@ final class Thumb:Surface {
         guard let shot else { return }
         if let cg=shot.thumb { picture.image=NSImage(cgImage:cg,size:NSSize(width:cg.width,height:cg.height)) }
         else { picture.image=symbol("photo",16); picture.contentTintColor=Palette.dim }
-        status.image=shot.failed ? symbol("exclamationmark.triangle.fill",13) : (shot.result == nil ? nil:symbol("checkmark.circle.fill",13))
+        status.image=shot.failed ? symbol("exclamationmark.triangle.fill",13) : (shot.result == nil ? nil:symbol("square.and.arrow.up.fill",12))
         status.contentTintColor=shot.failed ? .systemOrange:Palette.accent
     }
-    override func hitTest(_ point:NSPoint) -> NSView? { frame.contains(point) ? self:nil }
-    override func mouseDown(with event:NSEvent) { choose(event) }
+    @objc private func togglePick() { choose(.command) }
+    override func hitTest(_ point:NSPoint) -> NSView? {
+        guard frame.contains(point) else { return nil }
+        return pick.frame.contains(convert(point,from:superview)) ? pick:self
+    }
+    override func mouseDown(with event:NSEvent) { choose(event.modifierFlags) }
 }
 final class Filmstrip:Surface {
     private let scroll=NSScrollView()
@@ -58,7 +79,7 @@ final class Filmstrip:Surface {
     private let remove:Button
     private let clear:Button
     private var cards=[Thumb]()
-    var selected: (Int,NSEvent)->Void = { _,_ in }
+    var selected: (Int,NSEvent.ModifierFlags)->Void = { _,_ in }
     init(plus:@escaping()->Void,minus:@escaping()->Void,reset:@escaping()->Void) {
         add=Button("","plus",.raised,action:plus)
         remove=Button("","minus",.raised,action:minus)

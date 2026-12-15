@@ -885,19 +885,19 @@
         }
       }
     },
-    "Export HDR photos": {
+    "Export selected photos": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export HDR photos"
+            "value": "Export selected photos"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出 HDR 照片"
+            "value": "导出所选照片"
           }
         }
       }
@@ -3078,19 +3078,19 @@
         }
       }
     },
-    "Export all (%d)": {
+    "Select photo": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export all (%d)"
+            "value": "Select photo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出全部（%d）"
+            "value": "选择照片"
           }
         }
       }

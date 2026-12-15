@@ -102,10 +102,10 @@ extension Studio {
     /// Both the footer and the batch writer must account for identical
     /// camera filenames imported from different directories.
     func exportJobs(currentOnly:Bool=false) -> [Job] {
-        guard let shot=currentShot else { return [] }
-        let selected = currentOnly ? [shot] : (selection.count>1 ? selection.sorted().map { shots[$0] }:shots)
+        let indices=selection.filter { !currentOnly || $0==current }.sorted()
         var names=Set<String>()
-        return selected.map { photo -> Job in
+        return indices.map { index -> Job in
+            let photo=shots[index]
             let folder=self.folder ?? photo.url.deletingLastPathComponent()
             return Job(photo,folder:folder,output:defaults.output,reserved:&names)
         }
@@ -117,9 +117,10 @@ extension Studio {
             exportButton.title=L("Finishing…")
             return
         }
-        guard currentShot != nil else { return }
+        guard !selection.isEmpty else { return }
         window.makeFirstResponder(nil)
         let jobs=exportJobs(currentOnly:currentOnly)
+        guard !jobs.isEmpty else { return }
         let work=Batch()
         batch=work
         results=[]
