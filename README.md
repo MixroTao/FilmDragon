@@ -106,6 +106,7 @@ swift run -c release DragonCheck /path/to/camera.dng /path/to/photo.CR3 /path/to
 
 ### 版本与 DMG
 
+- 打包时，Xcode 在签名前移除记录源码和目标文件路径的调试信息。若可执行文件中仍有本机工程路径、用户目录或系统临时目录，脚本会停止打包。
 - `Packaging/Info.plist` 中的 `CFBundleShortVersionString` 是发布版本，`CFBundleVersion` 是构建号下限。每次 Xcode 构建应用时分配递增编号。Debug、Release 和同一仓库的工作树共享 `$(git rev-parse --git-common-dir)/FilmDragon/reservations.tsv`。失败的构建也会占号。展开的源码包使用本地 `.build/FilmDragon`。
 - `Packaging/build.sh` 在 `dist` 生成 `FilmDragon.app`、`FilmDragon-版本-构建号.dmg` 和同名 `.sha256`。DMG 含应用、Applications 快捷方式、许可声明和对应源码 ZIP。`dist/builds.tsv` 记录每份成功打包的 UTC 时间、版本、构建号、源码提交、文件名和 SHA-256。
 - 干净的 Git 工作区会生成本地标签 `v版本-build.构建号`。有 Git 提交者信息时，标签附带 DMG 校验值。工作区有修改时记录 `-dirty`，本地源码包构建记录 `source`。这两种构建不打标签。打包脚本不会上传任何内容。

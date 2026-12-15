@@ -9,8 +9,10 @@ zsystem flock -t 300 -f lockfd .build/package.lock
 work=$(mktemp -d "$PWD/.build/package.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+# Strip the linker's debug map before signing. It records absolute source and object paths.
 xcodebuild -quiet -project FilmDragon.xcodeproj -scheme FilmDragon -configuration Release \
-  -destination 'generic/platform=macOS' -derivedDataPath "$PWD/.build/Xcode" build
+  -destination 'generic/platform=macOS' -derivedDataPath "$PWD/.build/Xcode" \
+  DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=debugging build
 image="$work/image"
 app="$image/FilmDragon.app"
 mkdir "$image"
@@ -28,7 +30,15 @@ if [[ -e "dist/$dmg" ]]; then
 fi
 
 codesign --verify --deep --strict --all-architectures "$app"
-lipo "$app/Contents/MacOS/FilmDragon" -verify_arch arm64 x86_64
+executable="$app/Contents/MacOS/FilmDragon"
+lipo "$executable" -verify_arch arm64 x86_64
+if LC_ALL=C /usr/bin/grep -aFq -e "$PWD/" -e "$HOME/" -e '/Users/' -e '/var/folders/' "$executable"; then
+    print -u2 "Local build paths found in FilmDragon. Refusing to package."
+    exit 1
+else
+    # grep returns 1 for a clean binary. A read error must also stop packaging.
+    [[ $? == 1 ]] || exit 1
+fi
 resources="$app/Contents/Resources"
 test -s "$resources/Assets.car"
 test -s "$resources/FilmDragon.icns"
