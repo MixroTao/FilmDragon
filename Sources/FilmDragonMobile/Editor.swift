@@ -38,6 +38,10 @@ final class PocketEditor: UIViewController {
     private let progress = UIProgressView(progressViewStyle: .default)
     private lazy var cancel = actionButton(L("Cancel"), nil) { [weak self] in self?.batch?.cancel() }
     private var cells: [UIButton] = []
+    private var cornerCamera = false
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        cornerCamera ? [.portrait, .landscapeRight] : .all
+    }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var prefersStatusBarHidden: Bool { session.active != nil }
 
@@ -137,7 +141,22 @@ final class PocketEditor: UIViewController {
             // UIKit observes these reads and invalidates layout when the fold
             // becomes active even if the window size hasn't changed.
             occlusions = view.reservedRegions(kind: .occlusion).map(\.frame)
-            division = view.reservedRegions(kind: .division).first?.frame
+            let folds = view.reservedRegions(kind: .division, options: [.includeInactive])
+            division = folds.first(where: \.isActive)?.frame
+            // Only the cover screen has a corner camera and no inner fold.
+            let outer = folds.isEmpty && occlusions.contains { r in
+                r.width < 60 && r.height < 60 &&
+                (r.midX < 90 || r.midX > view.bounds.maxX-90) &&
+                (r.midY < 90 || r.midY > view.bounds.maxY-90)
+            }
+            if outer != cornerCamera {
+                cornerCamera = outer
+                setNeedsUpdateOfSupportedInterfaceOrientations()
+                if outer, let scene = view.window?.windowScene,
+                   scene.effectiveGeometry.interfaceOrientation == .landscapeLeft {
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+                }
+            }
         }
         #endif
         let p = PocketLayout(bounds: view.bounds, safe: safe, occlusions: occlusions,

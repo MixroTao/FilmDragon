@@ -50,6 +50,34 @@ final class DuoTests: XCTestCase {
         add(screenshot)
     }
 
+    func testCoverRotation() throws {
+        #if compiler(>=6.4) && targetEnvironment(simulator)
+        let device = XCUIDevice.shared
+        guard let hinge = device.hinge else { throw XCTSkip("Requires iPhone Duo") }
+        let angle = hinge.angle, direction = device.orientation
+        defer { device.orientation = direction; hinge.angle = angle }
+        device.orientation = .portrait
+        hinge.angle = 0
+        let app = XCUIApplication()
+        app.launchArguments += ["-MobileSample"]
+        app.launch()
+        let root = app.otherElements["editor.root"]
+        let canvas = app.otherElements["viewer.canvas"]
+        guard canvas.waitForExistence(timeout: 15) else { throw XCTSkip("Add a DNG in Documents") }
+        device.orientation = .landscapeRight
+        XCTAssertLessThan(root.frame.width, root.frame.height)
+        XCTAssertEqual(canvas.frame.width, root.frame.width, accuracy: 1)
+        device.orientation = .landscapeLeft
+        XCTAssertGreaterThan(root.frame.width, root.frame.height)
+        XCTAssertEqual(canvas.frame.minX, root.frame.minX, accuracy: 1)
+        hinge.angle = .pi
+        device.orientation = .portrait
+        XCTAssertTrue(app.buttons["editor.export"].waitForExistence(timeout: 5))
+        device.orientation = .portraitUpsideDown
+        XCTAssertTrue(app.buttons["editor.export"].isHittable)
+        #endif
+    }
+
     func testFoldWhileEditing() throws {
         #if compiler(>=6.4) && targetEnvironment(simulator)
         let device = XCUIDevice.shared
