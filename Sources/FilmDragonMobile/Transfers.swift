@@ -242,7 +242,7 @@ extension PocketEditor: PHPickerViewControllerDelegate, UIDocumentPickerDelegate
         let jobs = (direct ? exportCurrent : current) ? [(active,session.recipe)] : session.jobs
         guard !jobs.isEmpty else { return }
         preview?.cancel()
-        batch = Task {
+        batch = Task { [self] in
             var files: [URL] = []
             var failures: [String] = []
             var sharing = false

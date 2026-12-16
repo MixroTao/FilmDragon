@@ -53,7 +53,7 @@ extension Studio {
         panel.beginSheetModal(for:window) { [weak self] response in
             guard let self,response == .OK else { return }
             let urls=panel.urls, engine=self.renderer
-            DispatchQueue.global(qos:.userInitiated).async {
+            DispatchQueue.global(qos:.userInitiated).async { [weak self] in
                 let lines=urls.map { url in
                     autoreleasepool { () -> String in
                         do {
