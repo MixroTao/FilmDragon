@@ -15,6 +15,8 @@ final class PocketEditor: UIViewController {
     var batch: Task<Void, Never>?
     var preview: Task<Void, Never>?
     private(set) var layout: PocketLayout?
+    let meter = ProofMeter()
+    private let lowerPanel = UIView()
     private let viewer = Viewer()
     private let tools = Adjustments()
     private let rail = UIView(), strip = UIScrollView()
@@ -37,15 +39,22 @@ final class PocketEditor: UIViewController {
     private lazy var cancel = actionButton(L("Cancel"), nil) { [weak self] in self?.batch?.cancel() }
     private var cells: [UIButton] = []
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var prefersStatusBarHidden: Bool { session.active != nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.accessibilityIdentifier = "editor.root"
         view.backgroundColor = Ink.ground
         tools.editor = self
+        lowerPanel.backgroundColor = Ink.panel
         rail.backgroundColor = Ink.panel
         rail.addSubview(strip)
         rail.addSubview(select)
         strip.showsHorizontalScrollIndicator = false
+        strip.contentInsetAdjustmentBehavior = .never
+        strip.accessibilityIdentifier = "editor.thumbnails"
+        mode.accessibilityIdentifier = "viewer.mode"
+        mode.apportionsSegmentWidthsByContent = true
         mode.selectedSegmentIndex = 0
         mode.selectedSegmentTintColor = Ink.brown
         mode.addAction(UIAction { [weak self] _ in self?.viewer.mode = self?.mode.selectedSegmentIndex ?? 0 }, for: .valueChanged)
@@ -71,7 +80,7 @@ final class PocketEditor: UIViewController {
         notice.rounded(12, UIColor.black.withAlphaComponent(0.8))
         notice.isHidden = true
         spinner.hidesWhenStopped = true
-        [viewer,tools,rail,empty,add,mode,zoom,loupe,menu,spinner,notice,blocking].forEach(view.addSubview)
+        [lowerPanel,viewer,tools,meter,rail,empty,add,mode,zoom,loupe,menu,spinner,notice,blocking].forEach(view.addSubview)
         blocking.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         blocking.isHidden = true
         blocking.addSubview(card)
@@ -121,23 +130,38 @@ final class PocketEditor: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let safe = view.safeAreaLayoutGuide.layoutFrame
-        let w = safe.width, x = safe.minX, y = safe.minY
+        var occlusions: [CGRect] = []
+        var division: CGRect?
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            // UIKit observes these reads and invalidates layout when the fold
+            // becomes active even if the window size hasn't changed.
+            occlusions = view.reservedRegions(kind: .occlusion).map(\.frame)
+            division = view.reservedRegions(kind: .division).first?.frame
+        }
+        #endif
+        let p = PocketLayout(bounds: view.bounds, safe: safe, occlusions: occlusions,
+                             division: division, immersive: immersive)
+        layout = p
+        let bar = p.toolbar, w = bar.width, x = bar.minX, y = bar.minY
         empty.center = CGPoint(x: safe.midX, y: safe.midY)
-        let b = min(46, w*0.14)
+        let b = min(w < 400 ? 44 : 46, w*0.14)
         add.frame = CGRect(x: x, y: y, width: b, height: 46)
-        menu.frame = CGRect(x: safe.maxX-b, y: y, width: b, height: 46)
+        menu.frame = CGRect(x: bar.maxX-b, y: y, width: b, height: 46)
         loupe.frame = menu.frame.offsetBy(dx: -b, dy: 0)
         zoom.frame = loupe.frame.offsetBy(dx: -b, dy: 0)
-        let width = min(240, w-4*b-6)
-        mode.frame = CGRect(x: max(x+b, min(safe.midX-width/2, zoom.frame.minX-width-4)), y: y+7, width: width, height: 32)
-        let p = PocketLayout(safe: safe.inset(by: UIEdgeInsets(top: 46, left: 0, bottom: 0, right: 0)),
-                             regular: traitCollection.horizontalSizeClass == .regular, immersive: immersive)
-        layout = p
+        let width = max(0, min(240, w-4*b-6))
+        mode.frame = CGRect(x: max(x+b, min(p.modeCenterX-width/2, zoom.frame.minX-width-4)), y: y+7, width: width, height: 32)
         viewer.frame = p.canvas
         viewer.showsCaption = !immersive
         tools.isHidden = immersive || session.active == nil
         rail.isHidden = tools.isHidden
+        meter.isHidden = tools.isHidden
+        lowerPanel.isHidden = tools.isHidden
         if !immersive {
+            lowerPanel.frame = view.bounds.divided(atDistance: p.canvas.maxY-view.bounds.minY, from: .minYEdge).remainder
+            meter.frame = p.meter
+            meter.leadingClearance = p.leadingClearance
             tools.frame = p.tools
             tools.setNeedsLayout()
             rail.frame = p.strip
@@ -153,7 +177,7 @@ final class PocketEditor: UIViewController {
         spinner.center = CGPoint(x: p.canvas.maxX-20, y: p.canvas.minY+21)
         notice.frame = CGRect(x: p.canvas.minX+12, y: p.canvas.midY-40, width: max(0,p.canvas.width-24), height: 80)
         blocking.frame = view.bounds
-        card.bounds.size = CGSize(width: min(310,w-24), height: 144)
+        card.bounds.size = CGSize(width: min(310,safe.width-24), height: 144)
         card.center = CGPoint(x: safe.midX, y: safe.midY)
         status.frame = CGRect(x: 20, y: 20, width: card.bounds.width-40, height: 29)
         progress.frame = CGRect(x: 20, y: 64, width: card.bounds.width-40, height: 6)
@@ -199,13 +223,14 @@ final class PocketEditor: UIViewController {
         add.menu = importMenu()
         menu.menu = optionsMenu()
         let changed = currentURL != session.active
+        if (currentURL == nil) != blank { setNeedsStatusBarAppearanceUpdate() }
         if changed { immersive = false }
         currentURL = session.active
         if changed || blank {
             preview?.cancel()
             spinner.stopAnimating()
             viewer.display(nil)
-            tools.scope.bins = []
+            meter.scope.bins = []
             notice.isHidden = true
             captionTimer?.invalidate()
             viewer.captionText = nil
@@ -291,7 +316,7 @@ final class PocketEditor: UIViewController {
                         cells[i].setTitle(nil, for: .normal)
                         (cells[i].viewWithTag(100) as? UIImageView)?.image = UIImage(cgImage: thumb)
                     }
-                    self?.tools.scope.bins = proof.bins
+                    self?.meter.scope.bins = proof.bins
                     self?.notice.isHidden = true
                 }
             } catch {

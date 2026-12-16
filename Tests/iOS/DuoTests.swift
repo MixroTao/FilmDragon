@@ -43,12 +43,20 @@ final class DuoTests: XCTestCase {
         XCTAssertFalse(app.sliders["Long edge"].exists)
     }
 
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     func testFoldWhileEditing() throws {
         #if compiler(>=6.4) && targetEnvironment(simulator)
         let device = XCUIDevice.shared
         guard let hinge = device.hinge else { throw XCTSkip("Requires iPhone Duo") }
-        let original = hinge.angle
-        defer { hinge.angle = original }
+        let original = hinge.angle, orientation = device.orientation
+        defer { device.orientation = orientation; hinge.angle = original }
+        device.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments += ["-MobileSample", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
@@ -64,12 +72,36 @@ final class DuoTests: XCTestCase {
         XCTAssertTrue(simulation.waitForExistence(timeout: 5))
         if simulation.value as? String != "1" { simulation.tap() }
         lens.tap()
-        for (name, angle) in [("Outer", CGFloat.zero), ("Inner", CGFloat.pi), ("Closed", CGFloat.zero)] {
-            hinge.angle = angle
-            let sidebar = angle > 0
+        let canvas = app.otherElements["viewer.canvas"]
+        let controls = app.scrollViews["editor.controls"]
+        let scope = app.descendants(matching: .any)["editor.histogram"]
+        // XCUIApplication.frame uses a fixed portrait coordinate space.
+        // Compare the children against the rotated editor window instead.
+        let root = app.otherElements["editor.root"]
+        let poses: [(String, CGFloat, UIDeviceOrientation)] = [
+            ("Outer", 0, .portrait), ("Inner", .pi, .portrait), ("Half", .pi/2, .portrait),
+            ("Flat", .pi, .portrait), ("Upright", .pi, .landscapeLeft),
+            ("Table", .pi/2, .landscapeLeft), ("Closed", 0, .portrait)
+        ]
+        for (name, angle, direction) in poses {
+            if device.orientation != direction { device.orientation = direction }
+            if abs(hinge.angle - angle) > 0.01 { hinge.angle = angle }
+            // The Duo's hardware portrait orientation is wide on the inner screen.
+            let sidebar = angle > 0 && direction == .portrait
+            let bent = angle == .pi/2
             let match = NSPredicate { _,_ in
-                guard export.exists, lens.exists, film.exists else { return false }
-                return (export.frame.midY < app.frame.midY) == sidebar
+                // During the hinge animation the destination frames can be
+                // reported before hit testing has switched to the new layout.
+                guard canvas.exists, controls.exists, simulation.isHittable,
+                      lens.isHittable, export.isHittable else { return false }
+                let image = canvas.frame, window = root.frame
+                if sidebar {
+                    return bent ? abs(image.maxX-window.midX) < 2
+                                : image.maxX > window.midX+40 && image.maxX < window.maxX-100
+                }
+                guard abs(image.width-window.width) < 2 else { return false }
+                if bent { return abs(image.maxY-window.midY) < 2 }
+                return angle == 0 ? window.width < 540 : image.maxY > window.midY+30
             }
             let expectation = XCTNSPredicateExpectation(predicate: match, object: app)
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 12), .completed, name)
@@ -79,10 +111,35 @@ final class DuoTests: XCTestCase {
             XCTAssertTrue(lens.isHittable && export.isHittable)
             XCTAssertEqual(lens.value as? String, "开")
             XCTAssertFalse(lens.frame.intersects(export.frame))
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
-            screenshot.name = name
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
+            XCTAssertEqual(controls.frame.maxX, root.frame.maxX, accuracy: 1, name)
+            XCTAssertFalse(scope.frame.intersects(controls.frame))
+            XCTAssertGreaterThan(scope.frame.height, sidebar ? 100 : 30)
+            if sidebar {
+                XCTAssertEqual(canvas.frame.maxX, controls.frame.minX, accuracy: 1)
+                if bent {
+                    XCTAssertLessThan(app.segmentedControls["viewer.mode"].frame.maxX, root.frame.midX-18)
+                }
+            } else {
+                XCTAssertEqual(controls.frame.width, root.frame.width, accuracy: 1)
+                XCTAssertLessThanOrEqual(canvas.frame.maxY, controls.frame.minY)
+            }
+            capture(app, name)
+            if name == "Outer" {
+                let format = app.buttons["画幅"]
+                XCTAssertTrue(controls.frame.contains(format.frame))
+            }
+            if ["Flat", "Half", "Upright"].contains(name) {
+                // Exercise taps again after rotation and measure the usable slider track.
+                lens.tap()
+                let tabs = app.segmentedControls["editor.tabs"]
+                tabs.buttons.element(boundBy: 0).tap()
+                let exposure = app.sliders.firstMatch
+                XCTAssertTrue(exposure.waitForExistence(timeout: 5))
+                XCTAssertGreaterThan(exposure.frame.width, sidebar ? 110 : root.frame.width * 0.65)
+                capture(app, name+"Tone")
+                film.tap()
+                lens.tap()
+            }
         }
         #else
         throw XCTSkip("Requires the iOS 27.1 simulator SDK or later")
