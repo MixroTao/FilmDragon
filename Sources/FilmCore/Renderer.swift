@@ -151,11 +151,20 @@ public final class Renderer {
     }
 
     public func develop(_ input: RawFrame, recipe: Recipe) throws -> Frame {
+        try develop(input,recipe:recipe,targetSize:recipe.output.dimensions(width:input.width,height:input.height))
+    }
+
+    /// A reduced RAW decode may round one axis by a pixel. Use the intended
+    /// aspect ratio of the native sensor when finishing a mobile-sized export.
+    func develop(_ input: RawFrame, recipe: Recipe, targetSize: (width:Int,height:Int)) throws -> Frame {
         var r=recipe
         r.output=recipe.output.resolved
         let o=r.output, w=input.width, h=input.height
         try o.validate()
-        let size=o.dimensions(width:w,height:h)
+        let size=targetSize
+        guard size.width>0, size.height>0, size.width<=w, size.height<=h else {
+            throw DragonError("Cannot resize the HDR image.")
+        }
         let resizing=size != (w,h)
         let (film, gamut, sdr) = try tables.get(r,gpu)
         let fx=r.film.texture
