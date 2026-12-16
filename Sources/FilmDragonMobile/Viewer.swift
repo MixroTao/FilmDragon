@@ -69,6 +69,12 @@ final class Viewer: UIView {
     private let photo = PairView(), lens = PairView()
     private let rim = UIVisualEffectView()
     private let power = textLabel("200%", 11, weight: .semibold, digits: true)
+    private let caption = textLabel("", 11, ink: UIColor(white: 0.94, alpha: 1))
+    var captionText: String? {
+        get { caption.text }
+        set { caption.text = newValue; setNeedsLayout() }
+    }
+    var showsCaption = true { didSet { if oldValue != showsCaption { setNeedsLayout() } } }
     private let line = UIView(), handle = UIImageView(image: UIImage(systemName: "arrow.left.and.right"))
     private let left = textLabel("HDR", 11, weight: .bold), right = textLabel("SDR", 11, weight: .bold)
     private var ratio: CGFloat = 0.5
@@ -100,7 +106,13 @@ final class Viewer: UIView {
             b.textAlignment = .center
             b.rounded(6, UIColor.black.withAlphaComponent(0.6))
         }
-        [photo, line, handle, left, right, rim, lens, power].forEach {
+        accessibilityIdentifier = "viewer.canvas"
+        caption.accessibilityIdentifier = "viewer.caption"
+        caption.textAlignment = .center
+        caption.lineBreakMode = .byTruncatingMiddle
+        caption.rounded(7, UIColor.black.withAlphaComponent(0.52))
+        caption.clipsToBounds = true
+        [photo, line, handle, left, right, caption, rim, lens, power].forEach {
             $0.isUserInteractionEnabled = false
             addSubview($0)
         }
@@ -192,6 +204,7 @@ final class Viewer: UIView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         photo.frame = bounds
+        caption.isHidden = !showsCaption || imageSize == .zero || caption.text == nil
         [line, handle, left, right].forEach { $0.isHidden = mode != 2 || imageSize == .zero }
         [rim, lens, power].forEach { $0.isHidden = !loupe || imageSize == .zero }
         guard !bounds.isEmpty, imageSize.width > 0, imageSize.height > 0 else { return }
@@ -202,6 +215,10 @@ final class Viewer: UIView {
         pan = CGPoint(x: min(x,max(-x,pan.x)), y: min(y,max(-y,pan.y)))
         let rect = CGRect(x: bounds.midX - w/2 + pan.x, y: bounds.midY - h/2 + pan.y, width: w, height: h)
         photoRect = rect
+        let visible = bounds.intersection(rect)
+        let space = min(visible.width, bounds.width - (mode == 2 ? 114 : 76))
+        let labelWidth = min(caption.intrinsicContentSize.width + 16, max(0, space))
+        caption.frame = CGRect(x: bounds.midX - labelWidth/2, y: visible.minY+8, width: labelWidth, height: 20)
         let split = bounds.width * ratio
         photo.update(image: rect, mode: mode, split: split)
         line.frame = CGRect(x: split, y: 0, width: 1, height: bounds.height)

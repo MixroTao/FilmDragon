@@ -27,7 +27,6 @@ final class PocketEditor: UIViewController {
     private let empty = UIView()
     private let notice = textLabel("", 13, ink: .white)
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private let caption = textLabel("", 11, ink: Ink.dim)
     private var multi = false
     private var immersive = false
     private var currentURL: URL?
@@ -45,10 +44,8 @@ final class PocketEditor: UIViewController {
         tools.editor = self
         rail.backgroundColor = Ink.panel
         rail.addSubview(strip)
-        rail.addSubview(caption)
         rail.addSubview(select)
         strip.showsHorizontalScrollIndicator = false
-        caption.textAlignment = .center
         mode.selectedSegmentIndex = 0
         mode.selectedSegmentTintColor = Ink.brown
         mode.addAction(UIAction { [weak self] _ in self?.viewer.mode = self?.mode.selectedSegmentIndex ?? 0 }, for: .valueChanged)
@@ -137,6 +134,7 @@ final class PocketEditor: UIViewController {
                              regular: traitCollection.horizontalSizeClass == .regular, immersive: immersive)
         layout = p
         viewer.frame = p.canvas
+        viewer.showsCaption = !immersive
         tools.isHidden = immersive || session.active == nil
         rail.isHidden = tools.isHidden
         if !immersive {
@@ -144,12 +142,11 @@ final class PocketEditor: UIViewController {
             tools.setNeedsLayout()
             rail.frame = p.strip
             let rw = p.strip.width, rh = p.strip.height
-            let textHeight: CGFloat = rh >= 60 ? 17 : 0
-            strip.frame = CGRect(x: 6, y: 0, width: rw-54, height: rh-textHeight)
-            caption.frame = CGRect(x: 8, y: rh-textHeight, width: rw-16, height: textHeight)
-            select.frame = CGRect(x: rw-46, y: 0, width: 46, height: rh-textHeight)
+            let thumbHeight = min(44, max(1,rh-8))
+            strip.frame = CGRect(x: 6, y: 0, width: max(0,rw-54), height: rh)
+            select.frame = CGRect(x: rw-46, y: 0, width: 46, height: rh)
             for (i, button) in cells.enumerated() {
-                button.frame = CGRect(x: i*57, y: 4, width: 52, height: max(1,Int(rh-textHeight)-8))
+                button.frame = CGRect(x: CGFloat(i*57), y: (rh-thumbHeight)/2, width: 52, height: thumbHeight)
             }
             strip.contentSize = CGSize(width: cells.count*57, height: 0)
         }
@@ -211,13 +208,14 @@ final class PocketEditor: UIViewController {
             tools.scope.bins = []
             notice.isHidden = true
             captionTimer?.invalidate()
+            viewer.captionText = nil
             if let url = currentURL, let camera {
-                caption.text = url.lastPathComponent
                 let name = url.lastPathComponent
+                viewer.captionText = name
                 let detail = camera.camera + "  ·  " + camera.dimensions
                 captionTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
                     guard let self else { timer.invalidate(); return }
-                    self.caption.text = self.caption.text == name ? detail : name
+                    self.viewer.captionText = self.viewer.captionText == name ? detail : name
                 }
             }
         }

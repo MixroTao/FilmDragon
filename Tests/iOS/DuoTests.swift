@@ -13,6 +13,11 @@ final class DuoTests: XCTestCase {
             if app.buttons["import.photos"].exists { throw XCTSkip("Place one DNG in Documents") }
             return XCTFail("No controls")
         }
+        let caption = app.staticTexts["viewer.caption"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 20))
+        let canvas = app.otherElements["viewer.canvas"]
+        XCTAssertTrue(canvas.frame.contains(caption.frame))
+        XCTAssertEqual(canvas.frame.midX, caption.frame.midX, accuracy: 1)
         tabs.buttons.element(boundBy: 1).tap()
         let simulation = app.switches["film.enabled"]
         XCTAssertTrue(simulation.waitForExistence(timeout: 5))
