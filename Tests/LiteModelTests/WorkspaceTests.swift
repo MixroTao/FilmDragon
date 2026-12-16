@@ -11,7 +11,7 @@ final class WorkspaceTests: XCTestCase {
     }
 
     func testResizeDuringEdit() {
-        for (w,h) in [(466,678),(626,890),(890,626),(678,466),(390,844),(375,667),(320,568),(844,390),(310,620)] {
+        for (w,h) in [(466,678),(626,890),(890,626),(669,951),(951,669),(678,466),(390,844),(375,667),(320,568),(844,390),(310,620)] {
             let safe = CGRect(x: 13, y: 47, width: w-25, height: h-73)
             let p = PocketLayout(safe: safe, regular: min(w,h) >= 626)
             XCTAssertEqual(p.sidebar, w >= 626)

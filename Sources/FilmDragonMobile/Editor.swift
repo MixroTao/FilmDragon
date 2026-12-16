@@ -56,6 +56,7 @@ final class PocketEditor: UIViewController {
         add.showsMenuAsPrimaryAction = true
         select.addAction(UIAction { [weak self] _ in self?.toggleMulti() }, for: .touchUpInside)
         zoom.addAction(UIAction { [weak self] _ in self?.viewer.cycle() }, for: .touchUpInside)
+        loupe.accessibilityIdentifier = "viewer.loupe"
         loupe.addAction(UIAction { [weak self] _ in self?.toggleLoupe() }, for: .touchUpInside)
         viewer.zoomChanged = { [weak self] value in
             self?.zoom.setTitle(value, for: .normal)
@@ -108,6 +109,7 @@ final class PocketEditor: UIViewController {
         let photos = actionButton("  "+L("Photos"), "photo.on.rectangle", visible: true) { [weak self] in self?.pickPhotos() }
         let files = actionButton("  "+L("Files"), "folder", visible: true) { [weak self] in self?.pick(.files) }
         for label in [title,detail] { label.textAlignment = .center }
+        photos.accessibilityIdentifier = "import.photos"
         photos.rounded(15, Ink.brown)
         files.rounded(15)
         empty.bounds.size = CGSize(width: 280, height: 244)

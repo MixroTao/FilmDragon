@@ -18,6 +18,8 @@ final class Adjustments: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = Ink.panel
+        tabs.accessibilityIdentifier = "editor.tabs"
+        save.accessibilityIdentifier = "editor.export"
         tabs.selectedSegmentIndex = 0
         tabs.selectedSegmentTintColor = Ink.brown
         tabs.addAction(UIAction { [weak self] _ in
@@ -96,6 +98,7 @@ final class Adjustments: UIView {
         let label = textLabel(name, 15, weight: .semibold)
         let note = textLabel(hint, 11, ink: Ink.dim)
         let control = UISwitch()
+        if hint.isEmpty { control.accessibilityIdentifier = "film.enabled" }
         control.onTintColor = Ink.brown
         control.isOn = on
         control.isEnabled = enabled
@@ -105,10 +108,12 @@ final class Adjustments: UIView {
             editor?.change { change(&$0, control.isOn) }
         }, for: .valueChanged)
         row([label, note, control]) { w in
-            let lead = min(label.intrinsicContentSize.width+6, w-57)
+            control.sizeToFit()
+            let available = max(0, w-control.bounds.width-7)
+            let lead = min(label.intrinsicContentSize.width+6, available)
             label.frame = CGRect(x: 0, y: 0, width: lead, height: 44)
-            note.frame = CGRect(x: lead, y: 0, width: max(0, w-lead-56), height: 44)
-            control.frame.origin = CGPoint(x: w-51, y: 7)
+            note.frame = CGRect(x: lead, y: 0, width: available-lead, height: 44)
+            control.center = CGPoint(x: w-control.bounds.width/2, y: 22)
         }
     }
 

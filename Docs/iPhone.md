@@ -31,4 +31,6 @@ cat "$docs/Check.txt"
 swift Tests/iOS/CheckProofs.swift "$docs"
 ```
 
+在同一台模拟器上选中 `FilmDragon-iOS` 方案，按 ⌘U 测试胶片开关、观片器和自定义尺寸。使用 iPhone Duo 模拟器时，测试还会从外屏展开到内屏再合起，检查面板位置以及胶片和观片器的状态。测试结果包含原片的预览截图，分享测试结果前请检查照片内容。
+
 使用 `Packaging/build.sh ios` 创建本地未签名的 arm64 归档并写入 `dist/ios-builds.tsv`。该归档用于检查构建，不能直接安装。正式分发需要使用开发者团队签名，并按 [许可与署名](Licensing.md) 提供对应源码。
