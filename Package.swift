@@ -10,6 +10,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "FilmCore", resources: [.copy("Tables")]),
+        .target(name: "LiteModel", dependencies: ["FilmCore"]),
+        .testTarget(name: "LiteModelTests", dependencies: ["LiteModel", "FilmCore"]),
         .executableTarget(name: "FilmDragon", dependencies: ["FilmCore"]),
         .executableTarget(name: "DragonCheck", dependencies: ["FilmCore"], path: "Checks"),
         .testTarget(name: "FilmDragonTests", dependencies: ["FilmDragon", "FilmCore"])
