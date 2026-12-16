@@ -16,7 +16,14 @@ final class DuoTests: XCTestCase {
         tabs.buttons.element(boundBy: 1).tap()
         let simulation = app.switches["film.enabled"]
         XCTAssertTrue(simulation.waitForExistence(timeout: 5))
-        XCTAssertLessThanOrEqual(simulation.frame.maxX, app.buttons["editor.export"].frame.maxX+1)
+        let export = app.buttons["editor.export"]
+        XCTAssertEqual(export.frame.minY, tabs.frame.minY, accuracy: 1)
+        XCTAssertEqual(export.frame.maxY, tabs.frame.maxY, accuracy: 1)
+        let controls = app.scrollViews["editor.controls"]
+        for toggle in [simulation, app.switches["film.texture"]] {
+            XCTAssertLessThanOrEqual(toggle.frame.maxX, export.frame.maxX+1)
+            XCTAssertGreaterThanOrEqual(controls.frame.maxX - toggle.frame.maxX, 9)
+        }
         simulation.tap()
         XCTAssertEqual(simulation.value as? String, "1")
         let lens = app.buttons["viewer.loupe"]

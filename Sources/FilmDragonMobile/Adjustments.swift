@@ -26,7 +26,10 @@ final class Adjustments: UIView {
             self?.scroll.contentOffset = .zero
             self?.rebuild()
         }, for: .valueChanged)
-        save.rounded(11, Ink.brown)
+        save.backgroundColor = Ink.brown
+        save.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        save.setImage(UIImage(systemName: "square.and.arrow.up",
+                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
         save.showsMenuAsPrimaryAction = true
         save.accessibilityLabel = L("Export selected photos")
         info.textAlignment = .right
@@ -37,6 +40,9 @@ final class Adjustments: UIView {
         scope.isAccessibilityElement = true
         scroll.alwaysBounceVertical = false
         scroll.delaysContentTouches = false
+        scroll.accessibilityIdentifier = "editor.controls"
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.automaticallyAdjustsScrollIndicatorInsets = false
         [tabs, save, scroll, scope, info].forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -62,9 +68,10 @@ final class Adjustments: UIView {
         let pad: CGFloat = w < 330 ? 10 : 14
         scope.isHidden = top == 0
         if top > 0 { scope.frame = CGRect(x: pad, y: 10, width: w-2*pad, height: top-16) }
-        let buttonWidth = min(116, w * 0.30)
+        let buttonWidth = min(104, w * 0.30)
         tabs.frame = CGRect(x: pad, y: top+10, width: w-pad*2-buttonWidth-9, height: 35)
-        save.frame = CGRect(x: w-buttonWidth-pad, y: top+7, width: buttonWidth, height: 40)
+        save.frame = CGRect(x: w-buttonWidth-pad, y: tabs.frame.minY, width: buttonWidth, height: tabs.bounds.height)
+        save.layer.cornerRadius = save.bounds.height / 2
         info.frame = CGRect(x: pad, y: top+51, width: w-pad*2, height: 16)
         if top == 0 {
             info.frame.origin.x = w*0.37
@@ -72,10 +79,11 @@ final class Adjustments: UIView {
             scope.isHidden = false
             scope.frame = CGRect(x: pad, y: top+47, width: w*0.34-pad, height: 22)
         }
-        scroll.frame = CGRect(x: pad, y: top+71, width: w-pad*2, height: max(0,bounds.height-top-71))
+        // Keep the scroll indicator at the panel edge, outside the switches.
+        scroll.frame = CGRect(x: 0, y: top+71, width: w, height: max(0,bounds.height-top-71))
         var y: CGFloat = 0
         for row in rows {
-            row.frame = CGRect(x: 0, y: y, width: scroll.bounds.width, height: row.frame.height)
+            row.frame = CGRect(x: pad, y: y, width: max(0, w-pad*2), height: row.frame.height)
             y += row.frame.height
         }
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: y+6)
@@ -98,7 +106,7 @@ final class Adjustments: UIView {
         let label = textLabel(name, 15, weight: .semibold)
         let note = textLabel(hint, 11, ink: Ink.dim)
         let control = UISwitch()
-        if hint.isEmpty { control.accessibilityIdentifier = "film.enabled" }
+        control.accessibilityIdentifier = hint.isEmpty ? "film.enabled" : "film.texture"
         control.onTintColor = Ink.brown
         control.isOn = on
         control.isEnabled = enabled
@@ -204,7 +212,7 @@ final class Adjustments: UIView {
         undo.isHidden = reset == nil
         row([label,control,number,undo], enabled: enabled) { w in
             let lead = min(reset == nil ? 94 : 108, w * 0.30)
-            let end = w - (reset == nil ? 0 : 36)
+            let end = w - (reset == nil ? 0 : 40)
             let readout: CGFloat = unit.isEmpty ? 56 : 70
             label.frame = CGRect(x: 0, y: 0, width: lead-4, height: 44)
             control.frame = CGRect(x: lead, y: 0, width: end-lead-readout-6, height: 44)
