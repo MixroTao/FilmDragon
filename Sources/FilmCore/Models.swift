@@ -200,6 +200,11 @@ public enum Assets {
         let app = Bundle.main.resourceURL?.appendingPathComponent("Tables")
         if let app, FileManager.default.fileExists(atPath: app.appendingPathComponent("Stocks.json").path) { return app }
         #if SWIFT_PACKAGE
+        // SwiftPM can produce a flat bundle or a macOS Contents/Resources bundle.
+        let resources=Bundle.module.resourceURL?.appendingPathComponent("Tables")
+        if let resources, FileManager.default.fileExists(atPath:resources.appendingPathComponent("Stocks.json").path) {
+            return resources
+        }
         return Bundle.module.bundleURL.appendingPathComponent("Tables")
         #else
         return app ?? Bundle.main.bundleURL
