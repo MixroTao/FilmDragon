@@ -60,10 +60,9 @@ final class Scope: UIView {
     }
 }
 
-final class Viewer: UIView {
+final class Viewer: UIView, UIGestureRecognizerDelegate {
     var mode = 0 { didSet { setNeedsLayout() } }
     var loupe = false { didSet { setNeedsLayout() } }
-    var tap: () -> Void = {}
     var stepPhoto: (Int) -> Void = { _ in }
     var zoomChanged: (String) -> Void = { _ in }
     private let photo = PairView(), lens = PairView()
@@ -75,7 +74,7 @@ final class Viewer: UIView {
         set { caption.text = newValue; setNeedsLayout() }
     }
     var showsCaption = true { didSet { if oldValue != showsCaption { setNeedsLayout() } } }
-    private let line = UIView(), handle = UIImageView(image: UIImage(systemName: "arrow.left.and.right"))
+    private let line = UIView()
     private let left = textLabel("HDR", 11, weight: .bold), right = textLabel("SDR", 11, weight: .bold)
     private var ratio: CGFloat = 0.5
     private var sample = CGPoint(x: 0.5, y: 0.5)
@@ -84,6 +83,8 @@ final class Viewer: UIView {
     private var diameter: CGFloat = 154, powerFactor: CGFloat = 2
     private var zoom: CGFloat = 0
     private var draggingDivider = false
+    private var multiTouch = false
+    private var touchStart = CGPoint.zero
     private var photoRect = CGRect.zero
 
     override init(frame: CGRect) {
@@ -91,9 +92,7 @@ final class Viewer: UIView {
         backgroundColor = Ink.ground
         clipsToBounds = true
         line.backgroundColor = .white
-        handle.tintColor = .white
-        handle.contentMode = .center
-        handle.rounded(15, UIColor.black.withAlphaComponent(0.64))
+        power.accessibilityIdentifier = "viewer.lensPower"
         if #available(iOS 26, *) { rim.effect = UIGlassEffect(style: .clear) }
         else { rim.effect = UIBlurEffect(style: .systemThinMaterialDark) }
         for v in [rim, lens] {
@@ -112,17 +111,13 @@ final class Viewer: UIView {
         caption.lineBreakMode = .byTruncatingMiddle
         caption.rounded(7, UIColor.black.withAlphaComponent(0.52))
         caption.clipsToBounds = true
-        [photo, line, handle, left, right, caption, rim, lens, power].forEach {
+        [photo, line, left, right, caption, rim, lens, power].forEach {
             $0.isUserInteractionEnabled = false
             addSubview($0)
         }
-        let one = UITapGestureRecognizer(target: self, action: #selector(single(_:)))
-        let two = UITapGestureRecognizer(target: self, action: #selector(cycle))
-        two.numberOfTapsRequired = 2
-        one.require(toFail: two)
-        addGestureRecognizer(one)
-        addGestureRecognizer(two)
-        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(drag(_:))))
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+        drag.delegate = self
+        addGestureRecognizer(drag)
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
     }
 
@@ -150,33 +145,53 @@ final class Viewer: UIView {
         setNeedsLayout()
     }
 
-    @objc private func single(_ g: UITapGestureRecognizer) {
-        if loupe { locate(g.location(in: self)) } else { tap() }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer.numberOfTouches == 0 { touchStart = touch.location(in: self) }
+        return true
     }
 
-    private func locate(_ point: CGPoint) {
-        guard !photoRect.isEmpty else { return }
-        sample.x = min(1, max(0, (point.x - photoRect.minX)/photoRect.width))
-        sample.y = min(1, max(0, (point.y - photoRect.minY)/photoRect.height))
-        setNeedsLayout()
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        !loupe && other.view === self && other is UIPinchGestureRecognizer
     }
 
     @objc private func drag(_ g: UIPanGestureRecognizer) {
-        let p = g.location(in: self), delta = g.translation(in: self)
+        var delta = g.translation(in: self)
         if g.state == .began {
-            draggingDivider = mode == 2 && abs(p.x-ratio*bounds.width) < 26 && (!loupe || abs(p.y-bounds.midY) < 30)
+            multiTouch = false
+            let point = g.location(in: self)
+            let start = touchStart
+            if g.numberOfTouches == 1 {
+                delta = CGPoint(x: point.x-start.x, y: point.y-start.y)
+            }
+            draggingDivider = mode == 2 && abs(start.x-ratio*bounds.width) <= 22 &&
+                (!loupe || !rim.frame.contains(start))
         }
-        if loupe && g.numberOfTouches > 1 {
+        if g.numberOfTouches > 1 { multiTouch = true }
+        if g.state == .ended && !loupe && !draggingDivider {
+            if !multiTouch && zoom == 0 && abs(delta.x) > max(45,abs(delta.y)) {
+                stepPhoto(delta.x < 0 ? 1 : -1)
+            }
+            return
+        }
+        guard g.state == .began || g.state == .changed || g.state == .ended else { return }
+        if multiTouch && g.numberOfTouches < 2 { return }
+        if loupe && multiTouch {
             diameter = min(420, max(100, diameter - delta.y * 0.38))
-        } else if draggingDivider {
-            ratio = min(0.96, max(0.04, p.x / max(1, bounds.width)))
+        } else if draggingDivider && !multiTouch {
+            ratio = min(0.96, max(0.04, ratio + delta.x / max(1, bounds.width)))
         } else if loupe {
-            locate(p)
+            // Relative motion lets the finger lift and re-land anywhere on the canvas.
+            guard !photoRect.isEmpty else { return }
+            let visible = bounds.intersection(photoRect)
+            let x = photoRect.minX + sample.x * photoRect.width + delta.x
+            let y = photoRect.minY + sample.y * photoRect.height + delta.y
+            sample = CGPoint(x: (min(visible.maxX, max(visible.minX, x))-photoRect.minX)/photoRect.width,
+                             y: (min(visible.maxY, max(visible.minY, y))-photoRect.minY)/photoRect.height)
         } else if zoom != 0 {
             pan.x += delta.x
             pan.y += delta.y
         } else {
-            if g.state == .ended && abs(delta.x) > max(45, abs(delta.y)) { stepPhoto(delta.x < 0 ? 1 : -1) }
             return
         }
         g.setTranslation(.zero, in: self)
@@ -205,7 +220,7 @@ final class Viewer: UIView {
         defer { CATransaction.commit() }
         photo.frame = bounds
         caption.isHidden = !showsCaption || imageSize == .zero || caption.text == nil
-        [line, handle, left, right].forEach { $0.isHidden = mode != 2 || imageSize == .zero }
+        [line, left, right].forEach { $0.isHidden = mode != 2 || imageSize == .zero }
         [rim, lens, power].forEach { $0.isHidden = !loupe || imageSize == .zero }
         guard !bounds.isEmpty, imageSize.width > 0, imageSize.height > 0 else { return }
         let fit = min(bounds.width/imageSize.width, bounds.height/imageSize.height)
@@ -222,7 +237,6 @@ final class Viewer: UIView {
         let split = bounds.width * ratio
         photo.update(image: rect, mode: mode, split: split)
         line.frame = CGRect(x: split, y: 0, width: 1, height: bounds.height)
-        handle.frame = CGRect(x: split-15, y: bounds.midY-15, width: 30, height: 30)
         left.frame = CGRect(x: 9, y: 9, width: 42, height: 21)
         right.frame = CGRect(x: bounds.width-51, y: 9, width: 42, height: 21)
         guard loupe else { return }

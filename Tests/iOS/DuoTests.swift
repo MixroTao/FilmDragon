@@ -50,6 +50,51 @@ final class DuoTests: XCTestCase {
         add(screenshot)
     }
 
+    func testViewerGestures() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-MobileSample", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        guard app.staticTexts["viewer.caption"].waitForExistence(timeout: 20) else {
+            if app.buttons["import.photos"].exists { throw XCTSkip("Add a DNG in Documents") }
+            return XCTFail("No photo")
+        }
+        let canvas = app.otherElements["viewer.canvas"]
+        let tabs = app.segmentedControls["editor.tabs"]
+        let full = app.buttons["viewer.fullscreen"]
+        let zoom = app.buttons["viewer.zoom"]
+        XCTAssertLessThanOrEqual(full.frame.maxX, zoom.frame.minX + 1)
+        let original = canvas.frame
+        canvas.tap()
+        canvas.doubleTap()
+        XCTAssertTrue(tabs.isHittable)
+        XCTAssertEqual(canvas.frame, original)
+        XCTAssertTrue((zoom.value as? String ?? "").isEmpty)
+        full.tap()
+        XCTAssertFalse(tabs.exists)
+        XCTAssertGreaterThan(canvas.frame.width*canvas.frame.height, original.width*original.height)
+        full.tap()
+        XCTAssertTrue(tabs.waitForExistence(timeout: 3))
+        app.buttons["viewer.loupe"].tap()
+        let lens = app.staticTexts["viewer.lensPower"]
+        XCTAssertTrue(lens.waitForExistence(timeout: 3))
+        let center = lens.frame.midX
+        for (i,x) in [0.12,0.72].enumerated() {
+            let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.30))
+            start.tap()
+            let previous = center + 24*CGFloat(i)
+            XCTAssertEqual(lens.frame.midX, previous, accuracy: 4)
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 24, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+            XCTAssertEqual(lens.frame.midX, previous+24, accuracy: 4)
+        }
+        app.segmentedControls["viewer.mode"].buttons["分屏"].tap()
+        capture(app, "Split")
+        app.buttons["viewer.loupe"].tap()
+        app.segmentedControls["viewer.mode"].buttons["HDR"].tap()
+        canvas.pinch(withScale: 1.7, velocity: 1)
+        XCTAssertTrue((zoom.value as? String)?.hasSuffix("%") == true)
+    }
+
     func testCoverRotation() throws {
         #if compiler(>=6.4) && targetEnvironment(simulator)
         let device = XCUIDevice.shared

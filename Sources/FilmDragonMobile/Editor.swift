@@ -23,14 +23,22 @@ final class PocketEditor: UIViewController {
     private let menu = actionButton(L("More"), "ellipsis.circle")
     private let add = actionButton(L("Import RAW"), "plus")
     private let select = actionButton(L("Select"), "checkmark.circle")
+    private let fullscreen = actionButton(L("Full screen"), "arrow.up.left.and.arrow.down.right")
     private let zoom = actionButton(L("Zoom · Fit, 100%, 200%"), "magnifyingglass")
     private let loupe = actionButton(L("Loupe"), "circle.circle")
-    private let mode = UISegmentedControl(items: ["HDR","SDR",L("Compare")])
+    private let mode = UISegmentedControl(items: ["HDR","SDR",L("Split")])
     private let empty = UIView()
     private let notice = textLabel("", 13, ink: .white)
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var multi = false
-    private var immersive = false
+    private var immersive = false {
+        didSet {
+            let symbol = immersive ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+            fullscreen.setImage(UIImage(systemName: symbol), for: .normal)
+            fullscreen.accessibilityLabel = L(immersive ? "Exit full screen" : "Full screen")
+            view.setNeedsLayout()
+        }
+    }
     private var currentURL: URL?
     private var captionTimer: Timer?
     private let blocking = UIView(), card = UIView()
@@ -69,14 +77,13 @@ final class PocketEditor: UIViewController {
         loupe.accessibilityIdentifier = "viewer.loupe"
         loupe.addAction(UIAction { [weak self] _ in self?.toggleLoupe() }, for: .touchUpInside)
         viewer.zoomChanged = { [weak self] value in
+            self?.zoom.accessibilityValue = value.isEmpty ? nil : value
             self?.zoom.setTitle(value, for: .normal)
             self?.zoom.setImage(value.isEmpty ? UIImage(systemName: "magnifyingglass") : nil, for: .normal)
         }
-        viewer.tap = { [weak self] in
-            guard let self else { return }
-            immersive.toggle()
-            view.setNeedsLayout()
-        }
+        zoom.accessibilityIdentifier = "viewer.zoom"
+        fullscreen.accessibilityIdentifier = "viewer.fullscreen"
+        fullscreen.addAction(UIAction { [weak self] _ in self?.immersive.toggle() }, for: .touchUpInside)
         viewer.stepPhoto = { [weak self] delta in self?.step(delta) }
         notice.textAlignment = .center
         notice.numberOfLines = 4
@@ -84,7 +91,7 @@ final class PocketEditor: UIViewController {
         notice.rounded(12, UIColor.black.withAlphaComponent(0.8))
         notice.isHidden = true
         spinner.hidesWhenStopped = true
-        [lowerPanel,viewer,tools,meter,rail,empty,add,mode,zoom,loupe,menu,spinner,notice,blocking].forEach(view.addSubview)
+        [lowerPanel,viewer,tools,meter,rail,empty,add,mode,fullscreen,zoom,loupe,menu,spinner,notice,blocking].forEach(view.addSubview)
         blocking.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         blocking.isHidden = true
         blocking.addSubview(card)
@@ -166,13 +173,14 @@ final class PocketEditor: UIViewController {
         layout = p
         let bar = p.toolbar, w = bar.width, x = bar.minX, y = bar.minY
         empty.center = CGPoint(x: safe.midX, y: safe.midY)
-        let b = min(w < 400 ? 44 : 46, w*0.14)
+        let b = min(46, max(32, (w-158)/5))
         add.frame = CGRect(x: x, y: y, width: b, height: 46)
         menu.frame = CGRect(x: bar.maxX-b, y: y, width: b, height: 46)
         loupe.frame = menu.frame.offsetBy(dx: -b, dy: 0)
         zoom.frame = loupe.frame.offsetBy(dx: -b, dy: 0)
-        let width = max(0, min(240, w-4*b-6))
-        mode.frame = CGRect(x: max(x+b, min(p.modeCenterX-width/2, zoom.frame.minX-width-4)), y: y+7, width: width, height: 32)
+        fullscreen.frame = zoom.frame.offsetBy(dx: -b, dy: 0)
+        let width = max(0, min(210, w-5*b-6))
+        mode.frame = CGRect(x: max(x+b, min(p.modeCenterX-width/2, fullscreen.frame.minX-width-4)), y: y+7, width: width, height: 32)
         viewer.frame = p.canvas
         viewer.showsCaption = !immersive
         tools.isHidden = immersive || session.active == nil
@@ -238,7 +246,7 @@ final class PocketEditor: UIViewController {
         let blank = session.active == nil
         if blank { immersive = false; multi = false }
         empty.isHidden = !blank
-        [add,mode,zoom,loupe,viewer].forEach { $0.isHidden = blank }
+        [add,mode,fullscreen,zoom,loupe,viewer].forEach { $0.isHidden = blank }
         select.tintColor = multi ? Ink.accent : Ink.dim
         select.setImage(UIImage(systemName: multi ? "checkmark.circle.fill" : "checkmark.circle"), for: .normal)
         add.menu = importMenu()

@@ -398,13 +398,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap for full screen. Double-tap for 100% and 200%. Drag the divider to compare HDR and SDR. With the loupe on, drag to sample, pinch to zoom and slide two fingers vertically to resize. Tap a number to edit. Use the checkmark for multiple selection."
+            "value": "Use the full-screen button beside the magnifier. Pinch to zoom. Drag the thin line to compare HDR and SDR. With the loupe on, swipe anywhere to move it, pinch to zoom and slide two fingers vertically to resize. Tap a number to edit. Use the checkmark for multiple selection."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "轻点照片全屏查看，双击切换 100% 和 200%。拖动分界线对比 HDR 与 SDR。开启观片器后，单指拖动取样，双指捏合调倍率，双指上下滑动调直径。轻点数值可输入，轻点缩略图旁的勾选图标可多选。"
+            "value": "点放大镜左侧的按钮切换全屏，双指捏合缩放照片。分屏时可拖动细线。开启观片器后，在照片任意位置滑动可移动镜片，双指捏合调倍率，双指上下滑动调直径。轻点数值可输入，轻点缩略图旁的勾选图标可多选。"
+          }
+        }
+      }
+    },
+    "Split": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分屏"
+          }
+        }
+      }
+    },
+    "Exit full screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit full screen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出全屏"
           }
         }
       }
