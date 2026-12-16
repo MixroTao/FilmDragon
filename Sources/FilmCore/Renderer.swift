@@ -100,7 +100,7 @@ public final class Renderer {
         let model=(tiff?[kCGImagePropertyTIFFModel as String] as? String ?? "")
             .trimmingCharacters(in:.whitespacesAndNewlines)
         var supported = false
-        if #available(macOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
+        if #available(macOS 26.0, iOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
         return CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
                           temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
                           camera:model.isEmpty ? url.pathExtension.uppercased():model,
@@ -125,7 +125,7 @@ public final class Renderer {
             raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
         }
         if !d.useBaseline { raw.baselineExposure=0 }
-        if #available(macOS 26.0, *), raw.isHighlightRecoverySupported {
+        if #available(macOS 26.0, iOS 26.0, *), raw.isHighlightRecoverySupported {
             raw.isHighlightRecoveryEnabled=d.recoverHighlights
         }
         if let t=d.temperature { raw.neutralTemperature=t }

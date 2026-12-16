@@ -478,50 +478,6 @@ final class Inspector: Surface {
     }
 }
 
-private extension Stock {
-    // Use nominal speed even for pushed Portra. Silver Push has no rated speed.
-    var speed:Int {
-        switch id {
-        case "kodak_vision3_50d": return 50
-        case "kodak_kodachrome_64": return 64
-        case "fujifilm_provia_100f", "fujifilm_velvia_100", "kodak_ektachrome_100", "kodak_ektar_100": return 100
-        case "kodak_portra_160": return 160
-        case "fujifilm_c200", "kodak_gold_200", "kodak_verita_200d", "kodak_vision3_200t": return 200
-        case "kodak_vision3_250d": return 250
-        case "fujifilm_pro_400h", "fujifilm_xtra_400", "kodak_portra_400", "kodak_ultramax_400": return 400
-        case "kodak_vision3_500t": return 500
-        case "kodak_portra_800", "kodak_portra_800_push1", "kodak_portra_800_push2": return 800
-        default: return .max
-        }
-    }
-    var brand:String { String(id.prefix { $0 != "_" }) }
-    var series:String { id.split(separator:"_").prefix(2).joined(separator:"_") }
-
-    static let menuOrder:[Stock] = {
-        let brands=["fujifilm","kodak"]
-        // Place each series at its lowest rated speed, then order the stocks within it.
-        let lowest=Dictionary(catalog.map { ($0.series,$0.speed) },uniquingKeysWith:min)
-        func key(_ stock:Stock) -> (Int,String,Int,String,Int,String) {
-            let brand=stock.brand, series=stock.series
-            return (brands.firstIndex(of:brand) ?? brands.count,brand,
-                    lowest[series] ?? stock.speed,series,stock.speed,stock.id)
-        }
-        return catalog.sorted { key($0)<key($1) }
-    }()
-}
-
-private extension FilmFormat {
-    var title:String {
-        switch self {
-        case .super8: return "Super8mm"
-        case .super16: return "Super16mm"
-        case .super35: return "Super35mm"
-        case .vistaVision: return "VistaVision"
-        case .imax: return "IMAX"
-        }
-    }
-}
-
 /// The preset and custom field can represent the same number. Keep the
 /// editing mode and the last typed value independent of the exported length.
 private final class SizeOptions: Surface {
