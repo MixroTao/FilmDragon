@@ -6,7 +6,7 @@
  objects = {
   FE00000000000000000000af = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/iOS/SimulationCheck.swift"; sourceTree = SOURCE_ROOT; };
   FE00000000000000000000b0 = {isa = PBXBuildFile; fileRef = FE00000000000000000000af; };
-  FE0000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = FE0000000000000000000007; buildPhases = (FE0000000000000000000004, FE0000000000000000000005, FE0000000000000000000006, ); buildRules = (); dependencies = (); name = "FilmDragon-iOS"; productName = FilmDragon; productReference = FE0000000000000000000003; productType = "com.apple.product-type.application"; };
+  FE0000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = FE0000000000000000000007; buildPhases = (FE00000000000000000000b1, FE0000000000000000000004, FE0000000000000000000005, FE0000000000000000000006, ); buildRules = (); dependencies = (); name = "FilmDragon-iOS"; productName = FilmDragon; productReference = FE0000000000000000000003; productType = "com.apple.product-type.application"; };
   FE0000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/LiteModel/Workspace.swift"; sourceTree = SOURCE_ROOT; };
   FE0000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/FilmDragonMobile/Application.swift"; sourceTree = SOURCE_ROOT; };
   FE0000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/FilmDragonMobile/Pipeline.swift"; sourceTree = SOURCE_ROOT; };
@@ -47,8 +47,8 @@
   FE000000000000000000007d = {isa = PBXBuildFile; fileRef = FE000000000000000000001d; };
   FE0000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (FE0000000000000000000078, FE0000000000000000000079, FE000000000000000000007a, FE000000000000000000007b, FE000000000000000000007c, FE000000000000000000007d, ); runOnlyForDeploymentPostprocessing = 0; };
   FE0000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (FE0000000000000000000008, FE0000000000000000000009, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-  FE0000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = FilmDragon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = "Packaging/iOS-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = studio.filmdragon.ios; PRODUCT_NAME = FilmDragon; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_EMIT_LOC_STRINGS = NO; STRING_CATALOG_GENERATE_SYMBOLS = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Debug; };
-  FE0000000000000000000009 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = FilmDragon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = "Packaging/iOS-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = studio.filmdragon.ios; PRODUCT_NAME = FilmDragon; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_EMIT_LOC_STRINGS = NO; STRING_CATALOG_GENERATE_SYMBOLS = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Release; };
+  FE0000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = FilmDragon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/FilmDragon-iOS-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = studio.filmdragon.ios; PRODUCT_NAME = FilmDragon; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_EMIT_LOC_STRINGS = NO; STRING_CATALOG_GENERATE_SYMBOLS = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Debug; };
+  FE0000000000000000000009 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = FilmDragon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/FilmDragon-iOS-Info.plist"; IPHONEOS_DEPLOYMENT_TARGET = 18.0; MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = studio.filmdragon.ios; PRODUCT_NAME = FilmDragon; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_EMIT_LOC_STRINGS = NO; STRING_CATALOG_GENERATE_SYMBOLS = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Release; };
   FD000000000000000000007a /* FilmMTF */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/FilmCore/FilmMTF.swift"; sourceTree = SOURCE_ROOT; };
   FD00000000000000000000dc = {isa = PBXBuildFile; fileRef = FD000000000000000000007a; };
   FD0000000000000000000078 /* TextureShaders */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/FilmCore/TextureShaders.swift"; sourceTree = SOURCE_ROOT; };
@@ -101,6 +101,18 @@
   FD0000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FilmDragon.app; sourceTree = BUILT_PRODUCTS_DIR; };
   FD0000000000000000000006 = {isa = PBXGroup; children = (FD000000000000000000006c, FD000000000000000000006d, FD000000000000000000006e, FD000000000000000000006f, FD0000000000000000000070, FD0000000000000000000071, FD0000000000000000000072, ); name = FilmDragon; sourceTree = "<group>"; };
   FD0000000000000000000007 = {isa = PBXGroup; children = (FD0000000000000000000064, FD000000000000000000007a, FD0000000000000000000078,  FD0000000000000000000077,  FD0000000000000000000065, FD0000000000000000000066, FD0000000000000000000067, FD0000000000000000000068, FD0000000000000000000069, FD000000000000000000006a, FD000000000000000000006b, FD0000000000000000000074, ); name = FilmCore; sourceTree = "<group>"; };
+  FE00000000000000000000b1 = {
+   isa = PBXShellScriptBuildPhase;
+   name = "Stamp FilmDragon iOS version";
+   alwaysOutOfDate = 1;
+   buildActionMask = 2147483647;
+   files = ();
+   inputPaths = ("$(SRCROOT)/Packaging/iOS-Info.plist", "$(SRCROOT)/Packaging/stamp-version.sh", );
+   outputPaths = ("$(DERIVED_FILE_DIR)/FilmDragon-iOS-Info.plist", );
+   runOnlyForDeploymentPostprocessing = 0;
+   shellPath = /bin/zsh;
+   shellScript = "exec /bin/zsh Packaging/stamp-version.sh ios";
+  };
   FD00000000000000000000de = {
    isa = PBXShellScriptBuildPhase;
    name = "Stamp FilmDragon version";

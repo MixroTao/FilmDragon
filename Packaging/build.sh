@@ -2,6 +2,9 @@
 # Produce a local Universal app and a self-contained distribution image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ ${1:-} == ios ]]; then
+    exec /bin/zsh Packaging/archive-ios.sh
+fi
 mkdir -p .build dist
 zmodload zsh/system
 : >> .build/package.lock
