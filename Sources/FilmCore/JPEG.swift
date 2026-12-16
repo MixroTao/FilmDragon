@@ -161,12 +161,23 @@ extension Renderer {
         // Reject a silent SDR fallback (e.g. unavailable HEIF codec).
         guard let data, let map=CIImage(data:data,options:[.auxiliaryHDRGainMap:true]),
               let decoded=CIImage(data:data,options:[.expandToHDR:true,.toneMapHDRtoSDR:false]),
-              decoded.contentHeadroom>1, abs(decoded.contentHeadroom-o.peak/referenceWhite)<0.004,
               decoded.extent.size==hdr.extent.size else {
             throw DragonError("Apple HDR encoding failed or the gain map is missing. Try Ultra HDR JPEG.")
         }
+        var headroom=decoded.contentHeadroom
+        #if targetEnvironment(simulator)
+        // Some simulator runtimes always decode to SDR. Require a real ISO
+        // payload here; the host verification step checks its encoded range.
+        if headroom == 1, let source=CGImageSourceCreateWithData(data as CFData,nil),
+           CGImageSourceCopyAuxiliaryDataInfoAtIndex(source,0,kCGImageAuxiliaryDataTypeISOGainMap) != nil {
+            headroom=o.peak/referenceWhite
+        }
+        #endif
+        guard headroom>1, abs(headroom-o.peak/referenceWhite)<0.004 else {
+            throw DragonError("Apple HDR encoding failed or the gain map is missing. Try Ultra HDR JPEG.")
+        }
         return Encoded(data:data,delivery:o.delivery,mapWidth:Int(map.extent.width),mapHeight:Int(map.extent.height),
-                       fileHeadroom:decoded.contentHeadroom,minimumGain:nil,maximumGain:nil,
+                       fileHeadroom:headroom,minimumGain:nil,maximumGain:nil,
                        timings:[ProcessInfo.processInfo.systemUptime-start])
     }
 
