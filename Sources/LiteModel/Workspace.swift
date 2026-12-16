@@ -11,7 +11,7 @@ struct PocketLayout {
     let modeCenterX, leadingClearance: CGFloat
 
     init(bounds: CGRect, safe: CGRect, occlusions: [CGRect] = [],
-         division: CGRect? = nil, immersive: Bool = false) {
+         division: CGRect? = nil, unfolded: Bool = false, immersive: Bool = false) {
         var area = safe
         let barHeight: CGFloat = safe.minY > bounds.minY ? 46 : 56
         var top = safe.minY + barHeight
@@ -48,6 +48,12 @@ struct PocketLayout {
             return
         }
 
+        // Scale only the plot. Preserve the readout and the padding in ProofMeter.
+        func meterHeight(_ original: CGFloat, padding: CGFloat) -> CGFloat {
+            guard unfolded else { return original }
+            return original - (max(0, original-padding)/3).rounded()
+        }
+
         if sidebar {
             let panel = min(340, max(270, (body.width * 0.36).rounded()))
             let split = vertical?.midX ?? body.maxX - panel
@@ -58,7 +64,7 @@ struct PocketLayout {
             strip = thumbs.divided(atDistance: leadingClearance, from: .maxXEdge).remainder
             // Reserve room for six RAW sliders before growing the graph.
             let graph = min(208, max(64, controls.height-362), controls.height*0.36)
-            (meter, tools) = controls.divided(atDistance: graph.rounded(), from: .minYEdge)
+            (meter, tools) = controls.divided(atDistance: meterHeight(graph.rounded(), padding: graph >= 100 ? 40 : 27), from: .minYEdge)
         } else {
             // On a wide upright display keep enough height for a full-width
             // 4:3 photo. The histogram shares the thumbnail row in this layout.
@@ -70,7 +76,7 @@ struct PocketLayout {
             let clearance = horizontal.map { $0.height/2 } ?? 0
             let lower = controls.divided(atDistance: clearance, from: .minYEdge).remainder
             let rail = min(88, max(64, (body.height*0.116).rounded()), lower.height*0.32)
-            let (row, panel) = lower.divided(atDistance: rail, from: .minYEdge)
+            let (row, panel) = lower.divided(atDistance: meterHeight(rail, padding: 27), from: .minYEdge)
             let width = min(316, max(174, (row.width*0.47).rounded()), row.width*0.58)
             (meter, strip) = row.divided(atDistance: width, from: .maxXEdge)
             tools = panel

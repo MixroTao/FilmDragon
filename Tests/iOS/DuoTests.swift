@@ -142,6 +142,8 @@ final class DuoTests: XCTestCase {
             XCTAssertEqual(controls.frame.maxX, root.frame.maxX, accuracy: 1, name)
             XCTAssertFalse(scope.frame.intersects(controls.frame))
             XCTAssertGreaterThan(scope.frame.height, sidebar ? 100 : 30)
+            if name == "Flat" { XCTAssertEqual(scope.frame.height, 112, accuracy: 1) }
+            if name == "Upright" { XCTAssertEqual(scope.frame.height, 41, accuracy: 1) }
             if sidebar {
                 XCTAssertEqual(canvas.frame.maxX, controls.frame.minX, accuracy: 1)
                 if bent {

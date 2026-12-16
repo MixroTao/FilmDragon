@@ -136,6 +136,7 @@ final class PocketEditor: UIViewController {
         let safe = view.safeAreaLayoutGuide.layoutFrame
         var occlusions: [CGRect] = []
         var division: CGRect?
+        var unfolded = false
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             // UIKit observes these reads and invalidates layout when the fold
@@ -143,6 +144,7 @@ final class PocketEditor: UIViewController {
             occlusions = view.reservedRegions(kind: .occlusion).map(\.frame)
             let folds = view.reservedRegions(kind: .division, options: [.includeInactive])
             division = folds.first(where: \.isActive)?.frame
+            unfolded = !folds.isEmpty && division == nil
             // Only the cover screen has a corner camera and no inner fold.
             let outer = folds.isEmpty && occlusions.contains { r in
                 r.width < 60 && r.height < 60 &&
@@ -160,7 +162,7 @@ final class PocketEditor: UIViewController {
         }
         #endif
         let p = PocketLayout(bounds: view.bounds, safe: safe, occlusions: occlusions,
-                             division: division, immersive: immersive)
+                             division: division, unfolded: unfolded, immersive: immersive)
         layout = p
         let bar = p.toolbar, w = bar.width, x = bar.minX, y = bar.minY
         empty.center = CGPoint(x: safe.midX, y: safe.midY)
