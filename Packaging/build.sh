@@ -34,7 +34,9 @@ fi
 
 codesign --verify --deep --strict --all-architectures "$app"
 executable="$app/Contents/MacOS/FilmDragon"
-lipo "$executable" -verify_arch arm64 x86_64
+# Check each slice separately for compatibility with Xcode 27 lipo.
+lipo "$executable" -verify_arch arm64
+lipo "$executable" -verify_arch x86_64
 if LC_ALL=C /usr/bin/grep -aFq -e "$PWD/" -e "$HOME/" -e '/Users/' -e '/var/folders/' "$executable"; then
     print -u2 "Local build paths found in FilmDragon. Refusing to package."
     exit 1
