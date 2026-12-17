@@ -30,3 +30,10 @@
 > Preserve the supplied image exactly including its lighting, position, colors and its perfectly smooth gradients. Make one precise change: add a uniform overlay of clearly VISIBLE, fine, isotropic monochromatic random photographic grain over the whole image like a clean scan of a fresh ISO 400 35mm negative, similar to 6% monochromatic Gaussian noise with a 1 to 2 pixel grain size. Distinct fine sharp stippling visible at half resolution, on the shadow areas as well as lit areas. Very even grain, no spatial variation in its density or texture, no large dots. Preserve the beautiful pristine underlying gradients and clean amber shaft of light. No irregular smears, blotches, marbling, paint, dirty marks, stains, dust, scratches, glowing specks or big particle effects. Keep exactly the same flat square full bleed composition, no new objects or borders.
 
 </details>
+
+<details>
+<summary>左上角和右下角的暗部调整</summary>
+
+> Precise local shadow adjustment to the supplied film texture. Change ONLY the two darkest regions, in the upper LEFT and lower RIGHT. Lift their deep near-black shadows a little to a visibly richer, slightly lighter translucent chestnut brown film base (aim for a darkest value of #552213 in those regions). Blend with a very broad, silky, continuous falloff into the existing midtones; no visible patches or localized pools of light. Leave the upper right, the entire central area, the warm white central light and the golden beam to lower left exactly as they are. Keep the existing fine, even photographic grain at the same intensity. Preserve the full-bleed square crop and existing color palette. No more changes, no shapes, no dirty marks, no borders, no objects, no text.
+
+</details>
