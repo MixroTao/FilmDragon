@@ -1,11 +1,21 @@
 # FilmDragon 的应用图标
 
-[FilmDragon.icon](../Packaging/FilmDragon.icon) 可由 Icon Composer 直接打开。参考 [Apple 的分层指南](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)，以 1024 × 1024 画布编排四层。底层使用满版橙色片基，向上依次为弥散光、切边和白光。中央轮廓取自 [Kodak 负片片孔示意](https://www.kodak.com/content/products-brochures/Film/How-to-read-a-Kodak-film-can-label.pdf#page=2) 的几何特征。外部圆角和玻璃高光交给系统渲染。
+[Mac 和 iPhone 共用的图标](../Packaging/FilmDragon.icon) 可以用 Icon Composer 打开。画布为 1024 × 1024，外部圆角和玻璃高光由系统绘制。
 
-Xcode 的资源编译器会同时生成分层资源和兼容旧系统的 ICNS。运行 `Packaging/preview-icon.sh` 可把六种外观的预览导出到 `dist/Icons`。脚本调用 Xcode 26 自带的 Icon Composer。
+- **片基**　深棕色负片上有一层粗颗粒。背光来自右上方，穿过片孔，向左下方投出一道暖色光柱。
+- **弥散光**　叠加偏向左下的柔光，扩大光柱在片孔下沿的出光面。
+- **切边**　右上暗、左下亮。片孔轮廓参考 [Kodak 负片片孔示意](https://www.kodak.com/content/products-brochures/Film/How-to-read-a-Kodak-film-can-label.pdf#page=2)。
+- **透光孔**　中央保留一块完整的暖白色，小尺寸下也能看清轮廓。
 
-## 底图生成记录
+运行 `Packaging/preview-icon.sh`，在 `dist/Icons` 和 `dist/Icons/iOS` 查看两端的六种系统外观。首页使用 Mac 的 192 像素预览。
 
-[01-Emulsion.png](../Packaging/FilmDragon.icon/Assets/01-Emulsion.png) 由内置 image_gen 生成。片孔轮廓、切边和弥散光分别使用独立 SVG。生成橙色背景的原始提示词如下。
+## 片基生成记录
 
-> Create a square, full-bleed 1:1 BACKGROUND texture layer for an app icon about color negative film. The entire image, even the corners, is vivid, richly saturated warm burnt ORANGE tangible translucent photographic negative film base held against a lightbox, viewed perfectly straight on in extreme macro. A single concentrated soft diffused golden peach light glows through the film dead center. Compose a subtle, broadly feathered horizontal oblong glow about half the width and one third of the height, brightest right at center towards pale luminous warm yellow. Radiate into luminous tangerine and vermilion orange, fading towards richer burnt blood orange and slightly darker copper at the edges and corners. Almost gradient-smooth with extremely fine authentic silver-halide grain, the elegant warmth of a real analog negative. Clean iconic minimalism. No hard shape anywhere, just a continuous field of luminous glowing orange. No rays, no ring, no lens flare artifacts, no bokeh, no pattern, no dust or scratches. No holes or perforations yet, an exact geometric foreground will be layered separately. No illustration, no film strip, no objects. NO text, white margins, frame, borders, app icon template, mask or rounded corners. Just edge-to-edge square glowing emulsion.
+[底图](../Packaging/FilmDragon.icon/Assets/01-Emulsion.png) 由内置 image_gen 生成。光晕、切边和透光孔用独立 SVG 绘制。
+
+<details>
+<summary>底图提示词</summary>
+
+> Create an entirely new square 1:1 full bleed photographic texture layer for a premium photographic film app icon. Front-on macro of the deep amber cinnamon brown orange mask of real developed color negative film. The whole square including the corners is that film, richly varied dark translucent burnt sienna, umber, muted copper, russet and tobacco brown. Bold, tactile, conspicuously coarse clumpy analog color negative grain across the entire surface, high-speed pushed 16mm emulsion. Organic granular dye clouds visible at thumbnail size. One arresting graphic lighting effect: the intense light of a projector hidden BEHIND the film to the upper right pierces the film at EXACT CENTER and scatters in airborne haze. From a small blown-out warm white horizontal hot spot EXACTLY centered (only 22 percent of canvas width and 12 percent of canvas height, soon to be covered by a separate vector sprocket perforation), a SINGLE distinct luminous volumetric Tyndall shaft travels DIAGONALLY DOWN AND LEFT, aimed at the bottom left corner, 45 degrees, widening a little, gradually fading to warm golden apricot as it crosses out of the picture. Strong directional light, a coherent broad column with visible nearly parallel edges, a few delicate internal streaks of scattered light and fine illuminated particles that make it tangible. The brightest area is the center. Only faint reddish warm diffusion on the film above and to the right of center. Upper left and lower right are dark rich grainy reddish brown. A beautifully simple, dramatic, iconic high contrast composition. Strictly abstract photographic material and light, perfectly flat field, no perspective view, no light source at the corner, no objects, no film strip edges, no extra perforations, no lines or frames, no large bokeh, no sunburst, no stars, no flares, no text, no graphics, no border, no mask, no rounded corners or margins.
+
+</details>

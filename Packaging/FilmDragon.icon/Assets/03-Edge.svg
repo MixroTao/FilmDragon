@@ -1,4 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<defs><linearGradient id="cut" x1="0" y1="0" x2="0.18" y2="1"><stop offset="0" stop-color="#df4511"/><stop offset="0.27" stop-color="#fb7331"/><stop offset=".57" stop-color="#ffad4b"/><stop offset="0.86" stop-color="#ffe277"/><stop offset="1" stop-color="#ffb048"/></linearGradient></defs>
+  <defs>
+    <linearGradient id="cut" x1=".82" y1="0" x2=".18" y2="1">
+      <stop offset="0" stop-color="#6c210e"/>
+      <stop offset=".26" stop-color="#b44316"/>
+      <stop offset=".55" stop-color="#ff943e"/>
+      <stop offset=".78" stop-color="#ffdd83"/>
+      <stop offset="1" stop-color="#fff9d8"/>
+    </linearGradient>
+  </defs>
   <path d="M339 358 H685 A231 231 0 0 1 685 659 H339 A231 231 0 0 1 339 358 Z" fill="url(#cut)"/>
 </svg>

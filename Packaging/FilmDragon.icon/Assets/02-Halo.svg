@@ -1,13 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <radialGradient id="glow">
-      <stop stop-color="#ffffff" stop-opacity="1" offset="0"/>
-      <stop stop-color="#fffdd8" stop-opacity="0.98" offset=".45"/>
-      <stop stop-color="#fff6b7" stop-opacity="0.86" offset=".54"/>
-      <stop stop-color="#ffda65" stop-opacity="0.48" offset=".65"/>
-      <stop stop-color="#ffc256" stop-opacity="0.12" offset=".8"/>
-      <stop stop-color="#ffa947" stop-opacity="0" offset="1"/>
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".43" stop-color="#fff8db" stop-opacity=".94"/>
+      <stop offset=".56" stop-color="#ffdf91" stop-opacity=".72"/>
+      <stop offset=".7" stop-color="#ffb050" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#ff7935" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="405" y1="593" x2="32" y2="935">
+      <stop offset="0" stop-color="#fffbe5" stop-opacity=".88"/>
+      <stop offset=".25" stop-color="#ffe398" stop-opacity=".52"/>
+      <stop offset=".66" stop-color="#ffbc61" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#ffb058" stop-opacity="0"/>
+    </linearGradient>
   </defs>
-  <ellipse cx="512" cy="512" rx="465" ry="340" fill="url(#glow)"/>
+  <ellipse cx="495" cy="530" rx="421" ry="306" fill="url(#glow)"/>
+  <g fill="url(#beam)" opacity=".95">
+    <path opacity=".03" d="M354 374 L672 642 L300 1024 H0 V610 Z"/>
+    <path opacity=".04" d="M352 380 L670 642 L285 1024 H0 V624 Z"/>
+    <path opacity=".06" d="M348 389 L662 642 L270 1024 H0 V638 Z"/>
+    <path opacity=".07" d="M344 401 L654 642 L255 1024 H0 V651 Z"/>
+    <path opacity=".08" d="M341 410 L646 642 L240 1024 H0 V662 Z"/>
+    <path opacity=".08" d="M338 423 L638 642 L225 1024 H0 V675 Z"/>
+    <path opacity=".07" d="M336 435 L630 642 L210 1024 H0 V686 Z"/>
+    <path opacity=".07" d="M333 449 L622 642 L195 1024 H0 V700 Z"/>
+    <path opacity=".06" d="M331 461 L614 642 L180 1024 H0 V711 Z"/>
+    <path opacity=".06" d="M328 474 L606 642 L165 1024 H0 V724 Z"/>
+    <path opacity=".05" d="M325 486 L598 642 L150 1024 H0 V736 Z"/>
+    <path opacity=".05" d="M324 499 L590 642 L135 1024 H0 V748 Z"/>
+    <path opacity=".04" d="M323 511 L582 642 L120 1024 H0 V760 Z"/>
+    <path opacity=".04" d="M322 524 L574 642 L105 1024 H0 V772 Z"/>
+    <path opacity=".03" d="M322 536 L566 642 L90 1024 H0 V785 Z"/>
+  </g>
 </svg>
