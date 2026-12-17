@@ -1,6 +1,16 @@
 # FilmDragon for iPhone
 
-在 Xcode 打开 `FilmDragon.xcodeproj`，选择 `FilmDragon-iOS` 和一台 iPhone。运行真机版前，在该目标的 Signing & Capabilities 选择自己的 Team。默认标识为 `studio.filmdragon.ios`。模拟器无需开发团队。最低系统为 iOS 18，Duo 全屏布局需 Xcode 27.1 或更高版本的 SDK。
+## 在自己的 iPhone 上安装
+
+需要一台 Mac、支持手机系统版本的 Xcode 和一部运行 iOS 18 或更高版本的 iPhone。Duo 全屏布局需要 Xcode 27.1 或更高版本的 SDK。本版使用 Xcode 27.3 验证。
+
+1. 从 [GitHub 最新发布页](https://github.com/MixroTao/FilmDragon/releases/latest) 下载 **Source code (zip)**，解压后打开 `FilmDragon.xcodeproj`。DMG 用于 Mac。
+2. 在 **Xcode → Settings → Apple Accounts** 登录自己的 Apple 账户。连接并解锁 iPhone，按系统提示信任电脑并开启开发者模式。
+3. 在 Xcode 左栏点最上方蓝色 **FilmDragon** 工程图标，在 **TARGETS** 下选择 **FilmDragon-iOS**，打开 **Signing & Capabilities**。
+4. 勾选 **Automatically manage signing**，在 **Team** 选择自己的团队。个人测试可用 **Personal Team**。把 **Bundle Identifier** 改成自己的唯一标识，例如把 `com.yourname.filmdragon` 中的 `yourname` 换成独有的英文名称。后续更新保留相同的团队和标识。
+5. 在顶部选择 **FilmDragon-iOS** 方案和自己的 iPhone，按 **⌘R** 编译安装。若首次启动提示开发者未受信任，在手机的「设置 → 通用 → VPN 与设备管理」核对自己的账户和应用后完成信任，再打开应用。
+
+[Apple 免费个人团队](https://developer.apple.com/support/compare-memberships/)的描述文件从签发起有效 7 天，到期后用 Xcode 重新编译安装。只试用模拟器时可跳过签名配置，直接选择 iPhone 模拟器运行。
 
 ## 使用
 

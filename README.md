@@ -10,13 +10,15 @@
 
 <p align="center">
   <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="130" height="30" alt="下载最新版 FilmDragon DMG"></a>
+  <br>
+  <a href="Docs/iPhone.md"><strong>iPhone 版 · 下载源码与安装指南</strong></a>
 </p>
 
 ![FilmDragon 1.10.0 的 Basic 界面，观片器放大酒杯上的气泡，右侧显示 Kodak Vision3 250D 胶片设置](Docs/Images/FilmDragon.png)
 
 # FilmDragon
 
-将相机 RAW 转换为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。界面采用 Swift 和 AppKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
+将相机 RAW 转换为 Ultra HDR JPEG、Apple HDR JPEG 或 Apple HDR HEIC。支持单张调色、多选批量导出、原生 EDR 与 SDR 拖动对照，以及自定义照片长边。Mac 界面采用 Swift 和 AppKit，iPhone 界面采用 Swift 和 UIKit。运行时使用 Core Image、Metal、Core Graphics、ColorSync、Image I/O 和 Core Animation。
 
 可直接导入佳能 CR2 / CR3、索尼 ARW、尼康 NEF / NRW、富士 RAF、松下 RW2、奥林巴斯 ORF 和 DNG 等格式。具体机型和压缩方式取决于系统 RAW 解码器，可查阅 Apple 的 [macOS 26](https://support.apple.com/zh-cn/122870) 和 [macOS 15](https://support.apple.com/zh-cn/120534) 支持列表。
 
@@ -24,7 +26,11 @@
 
 程序采用 [GPL-3.0-only](LICENSE)。三份胶片衍生数据来自 [Andrea Volpato 的 spektrafilm](https://github.com/andreavolpato/spektrafilm)，由 FilmDragon 修改，沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。详见[许可与署名](Docs/Licensing.md)。
 
-## 开始使用
+## iPhone 版
+
+支持 Apple ProRAW、相机 RAW、胶片模拟、HDR / SDR 分屏和批量导出，提供 iPhone Duo 折叠与展开布局。需要 iOS 18 或以上版本。用 Mac 上的 Xcode 打开 [最新发布页](https://github.com/MixroTao/FilmDragon/releases/latest) 的源码工程，选择 `FilmDragon-iOS`，用自己的 Apple 账户签名安装。[查看安装步骤](Docs/iPhone.md)
+
+## Mac 版开始使用
 
 1. 需要 macOS 15 或以上版本和支持 Metal 的 Mac。打开本地 DMG，将 FilmDragon 拖到“应用程序”。从源码安装请先[构建](#构建和验证)。启动后拖入 RAW 或按 ⌘O，可混合导入不同相机的原片。
 2. 顶栏默认选中 **Basic**。在 HDR、SDR、分屏对比右侧切换到 **Pro** 可展开调试参数。切换模式保留调色设置。文件名和拍摄参数同排显示，空间不足时每 5 秒轮换一次。
