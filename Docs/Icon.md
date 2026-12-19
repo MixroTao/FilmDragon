@@ -3,7 +3,7 @@
 [Mac 和 iPhone 共用的图标](../Packaging/FilmDragon.icon) 可以用 Icon Composer 打开。画布为 1024 × 1024，外部圆角和玻璃高光由系统绘制。
 
 - **片基**　深棕色负片上均匀分布着细颗粒。背光来自右上方，穿过片孔，向左下方投出一道暖色光柱。
-- **弥散光**　叠加偏向左下的柔光，扩大光柱在片孔下沿的出光面。
+- **弥散光**　片孔左下沿的光柱从暖白过渡到金色。左上角和右下角略微压暗，保留片基的细颗粒。
 - **切边**　右上暗、左下亮。片孔轮廓参考 [Kodak 负片片孔示意](https://www.kodak.com/content/products-brochures/Film/How-to-read-a-Kodak-film-can-label.pdf#page=2)。
 - **透光孔**　中央保留一块完整的暖白色，小尺寸下也能看清轮廓。
 

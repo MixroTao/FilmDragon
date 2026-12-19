@@ -1,5 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
+    <linearGradient id="shade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#140604" stop-opacity=".23"/>
+      <stop offset=".2" stop-color="#140604" stop-opacity=".17"/>
+      <stop offset=".47" stop-color="#140604" stop-opacity="0"/>
+      <stop offset=".53" stop-color="#140604" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#140604" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#140604" stop-opacity=".23"/>
+    </linearGradient>
+    <radialGradient id="exitLight">
+      <stop offset="0" stop-color="#fffffa" stop-opacity=".86"/>
+      <stop offset=".35" stop-color="#fffffc" stop-opacity=".73"/>
+      <stop offset=".72" stop-color="#fff4cc" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#ffe69e" stop-opacity="0"/>
+    </radialGradient>
     <radialGradient id="glow">
       <stop offset="0" stop-color="#ffffff"/>
       <stop offset=".43" stop-color="#fff8db" stop-opacity=".94"/>
@@ -14,6 +28,7 @@
       <stop offset="1" stop-color="#ffb058" stop-opacity="0"/>
     </linearGradient>
   </defs>
+  <rect width="1024" height="1024" fill="url(#shade)"/>
   <ellipse cx="495" cy="530" rx="421" ry="306" fill="url(#glow)"/>
   <g fill="url(#beam)" opacity=".95">
     <path opacity=".03" d="M354 374 L672 642 L300 1024 H0 V610 Z"/>
@@ -32,4 +47,5 @@
     <path opacity=".04" d="M322 524 L574 642 L105 1024 H0 V772 Z"/>
     <path opacity=".03" d="M322 536 L566 642 L90 1024 H0 V785 Z"/>
   </g>
+  <ellipse cx="354" cy="655" rx="228" ry="195" fill="url(#exitLight)"/>
 </svg>
