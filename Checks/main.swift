@@ -914,7 +914,11 @@ func resizing(_ engine:Renderer) throws {
 }
 
 func cameraFormats() throws {
-    for ext in ["DNG","cr2","Cr3","CRW","ARW","SR2","SRF","NEF","nrw","RAF","ORF","RW2"] {
+    try check(CameraRAW.importTypes.contains { $0.identifier=="com.fuji.raw-image" },"RAF picker")
+    try check(CameraRAW.preferredIdentifier(["public.jpeg","public.camera-raw-image","com.fuji.raw-image"])
+              == "com.fuji.raw-image","prefer RAF in a paired asset")
+    try check(CameraRAW.preferredIdentifier(["public.jpeg","public.heic"]) == nil,"rendered Photos asset")
+    for ext in ["DNG","cr2","Cr3","CRW","ARW","SR2","SRF","NEF","nrw","RAF","raf","RaF","ORF","RW2"] {
         try check(CameraRAW.accepts(out.appendingPathComponent("image."+ext)),"RAW type "+ext)
     }
     for name in ["image.jpg","image.heic","image.tiff","image.png","image.NEF.txt","image","image.unknown"] {
@@ -929,6 +933,12 @@ func cameraFormats() throws {
         to:fake,format:.RGBA8,colorSpace:CGColorSpace(name:CGColorSpace.sRGB)!)
     let info=try? Renderer.inspect(fake)
     try check(info == nil,"renamed PNG accepted as RAW")
+    let raf=fake.deletingPathExtension().appendingPathExtension("RaF")
+    defer { try? FileManager.default.removeItem(at:raf) }
+    try FileManager.default.copyItem(at:fake,to:raf)
+    try check(CameraRAW.source(for:raf) == nil,"renamed PNG accepted as RAF")
+    try Data("FUJIFILMCCD-RAW ".utf8).write(to:raf)
+    try check((try? Renderer.inspect(raf)) == nil,"truncated RAF accepted")
 }
 
 func camera(_ engine:Renderer,_ url:URL,into directory:URL) throws {

@@ -23,7 +23,7 @@
 
 ## 从 RAW 到 HDR
 
-1. **导入**　把相机 RAW 拖进 Mac 窗口，或在 iPhone 上点 **＋**，从相册或文件里选一张 RAW。支持 Apple ProRAW、DNG、CR3、ARW、NEF 等格式。
+1. **导入**　把相机 RAW 拖进 Mac 窗口，或在 iPhone 上点 **＋**，从相册或文件里选一张 RAW。支持 Apple ProRAW、DNG、富士 RAF、佳能 CR3、索尼 ARW、尼康 NEF 等格式。具体机型和压缩方式取决于系统的 RAW 解码支持。
 2. **调色**　提供了基础的曝光、白平衡和基础调整，可以选择自己喜爱的胶片风格。
 3. **导出**　勾选照片，点「导出」。默认导出 3K 的 Apple HDR HEIC，也可以选 Apple HDR JPEG 或 Ultra HDR JPEG。
 

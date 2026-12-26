@@ -429,7 +429,7 @@ final class Studio:NSObject,NSWindowDelegate {
     }
     func choose() {
         let panel=NSOpenPanel()
-        panel.allowedContentTypes=[.rawImage]
+        panel.allowedContentTypes=CameraRAW.importTypes
         panel.allowsMultipleSelection=true
         panel.prompt=L("Import RAW")
         panel.beginSheetModal(for:window) { [weak self] response in

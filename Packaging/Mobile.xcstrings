@@ -341,19 +341,19 @@
         }
       }
     },
-    "Original unavailable. Import the original DNG from Files.": {
+    "Original unavailable. Import the original RAW from Files.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original unavailable. Import the original DNG from Files."
+            "value": "Original unavailable. Import the original RAW from Files."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法获取原片。请从「文件」导入原始 DNG。"
+            "value": "无法获取原片。请从「文件」导入原始 RAW。"
           }
         }
       }

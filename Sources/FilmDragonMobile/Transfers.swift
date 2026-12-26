@@ -50,8 +50,10 @@ actor OriginalStore {
                 try result.get()
                 url = dest
             case .photo(let provider, let id):
-                if provider.hasItemConformingToTypeIdentifier(UTType.rawImage.identifier) {
-                    url = try await Self.stage(provider, in: directory)
+                if let type = CameraRAW.preferredIdentifier(provider.registeredTypeIdentifiers) {
+                    url = try await Self.stage(provider, type: type, in: directory)
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.rawImage.identifier) {
+                    url = try await Self.stage(provider, type: UTType.rawImage.identifier, in: directory)
                 } else if let id {
                     url = try await Self.original(id, in: directory)
                 } else {
@@ -75,18 +77,19 @@ actor OriginalStore {
         }
     }
 
-    private static func stage(_ provider: NSItemProvider, in directory: URL) async throws -> URL {
-        let type = provider.registeredTypeIdentifiers.compactMap { UTType($0) }.first { $0.conforms(to: .rawImage) } ?? .rawImage
+    private static func stage(_ provider: NSItemProvider, type: String, in directory: URL) async throws -> URL {
         let suggested = (provider.suggestedName as NSString?)?.lastPathComponent
         return try await withCheckedThrowingContinuation { continuation in
-            provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { file, error in
+            provider.loadFileRepresentation(forTypeIdentifier: type) { file, error in
                 continuation.resume(with: Result {
                     if let error { throw error }
                     guard let file else { throw DragonError("Cannot read this image.") }
                     let stem = suggested.flatMap { ["", ".", "..", "/"].contains($0) ? nil : $0 } ?? file.lastPathComponent
                     var dest = directory.appendingPathComponent(stem)
-                    if !CameraRAW.accepts(dest) {
-                        let ext = CameraRAW.accepts(file) ? file.pathExtension : type.preferredFilenameExtension ?? "dng"
+                    if type == CameraRAW.rafIdentifier || CameraRAW.isRAF(file) {
+                        dest = dest.deletingPathExtension().appendingPathExtension("RAF")
+                    } else if !CameraRAW.accepts(dest) {
+                        let ext = CameraRAW.accepts(file) ? file.pathExtension : UTType(type)?.preferredFilenameExtension ?? "dng"
                         dest = dest.deletingPathExtension().appendingPathExtension(ext)
                     }
                     try FileManager.default.copyItem(at: file, to: dest)
@@ -104,8 +107,9 @@ actor OriginalStore {
               let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
               let raw = PHAssetResource.assetResources(for: asset).first(where: {
                   ($0.type == .photo || $0.type == .alternatePhoto) &&
-                  UTType($0.uniformTypeIdentifier)?.conforms(to: .rawImage) == true
-              }) else { throw DragonError(L("Original unavailable. Import the original DNG from Files.")) }
+                  (CameraRAW.preferredIdentifier([$0.uniformTypeIdentifier]) != nil ||
+                   ($0.originalFilename as NSString).pathExtension.lowercased() == "raf")
+              }) else { throw DragonError(L("Original unavailable. Import the original RAW from Files.")) }
         let dest = directory.appendingPathComponent((raw.originalFilename as NSString).lastPathComponent)
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
@@ -141,7 +145,7 @@ extension PocketEditor: PHPickerViewControllerDelegate, UIDocumentPickerDelegate
 
     func pick(_ mode: PickerMode) {
         picking = mode
-        let types: [UTType] = mode == .folder ? [.folder] : (mode == .check ? [.image] : [.rawImage])
+        let types: [UTType] = mode == .folder ? [.folder] : (mode == .check ? [.image] : CameraRAW.importTypes)
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
         picker.allowsMultipleSelection = mode != .folder
         picker.delegate = self
@@ -174,7 +178,7 @@ extension PocketEditor: PHPickerViewControllerDelegate, UIDocumentPickerDelegate
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
-        batch == nil && session.hasItemsConforming(toTypeIdentifiers: [UTType.rawImage.identifier])
+        batch == nil && session.hasItemsConforming(toTypeIdentifiers: CameraRAW.importTypes.map(\.identifier))
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {

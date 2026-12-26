@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read the original ProRAW when Photos only provides an edited copy."
+            "value": "Read the original RAW when Photos only provides an edited copy."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当相册只提供编辑后的副本时，读取对应的 ProRAW 原片。"
+            "value": "当相册只提供编辑后的副本时，读取对应的 RAW 原片。"
           }
         }
       }

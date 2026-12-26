@@ -7,17 +7,37 @@ import simd
 import UniformTypeIdentifiers
 
 public enum CameraRAW {
+    public static let rafIdentifier="com.fuji.raw-image"
+    public static let importTypes: [UTType] = [.rawImage, UTType(rafIdentifier) ?? UTType(importedAs:rafIdentifier,conformingTo:.rawImage)]
+
+    public static func isRAF(_ url:URL) -> Bool { url.pathExtension.lowercased()=="raf" }
+
+    // Photos may advertise the rendered half of a RAW+JPEG pair first.
+    public static func preferredIdentifier(_ identifiers:[String]) -> String? {
+        if identifiers.contains(rafIdentifier) { return rafIdentifier }
+        return identifiers.first { UTType($0)?.conforms(to:.rawImage) == true }
+    }
+
     public static func accepts(_ url: URL) -> Bool {
-        guard url.isFileURL, !url.hasDirectoryPath,
-              let type=UTType(filenameExtension:url.pathExtension.lowercased()) else { return false }
-        return type.conforms(to:.rawImage)
+        guard url.isFileURL, !url.hasDirectoryPath else { return false }
+        return isRAF(url) || UTType(filenameExtension:url.pathExtension.lowercased())?.conforms(to:.rawImage) == true
     }
 
     // CIRAWFilter can also open rendered images with a misleading RAW extension.
     public static func source(for url: URL) -> CGImageSource? {
-        guard accepts(url), let source=CGImageSourceCreateWithURL(url as CFURL,nil),
+        guard accepts(url) else { return nil }
+        if isRAF(url) {
+            // Check the container before passing a type hint. A JPEG renamed
+            // to .RAF must never enter development as an original.
+            guard let file=try? FileHandle(forReadingFrom:url) else { return nil }
+            defer { try? file.close() }
+            let signature=Data("FUJIFILMCCD-RAW ".utf8)
+            guard (try? file.read(upToCount:signature.count)) == signature else { return nil }
+        }
+        let options = isRAF(url) ? [kCGImageSourceTypeIdentifierHint:rafIdentifier] as CFDictionary : nil
+        guard let source=CGImageSourceCreateWithURL(url as CFURL,options),
               let id=CGImageSourceGetType(source) as String?,
-              UTType(id)?.conforms(to:.rawImage) == true else { return nil }
+              preferredIdentifier([id]) != nil, CGImageSourceGetCount(source)>0 else { return nil }
         return source
     }
 }
@@ -83,10 +103,14 @@ public final class Renderer {
     public init() throws { gpu = try GPU() }
 
     private static func filter(_ url: URL) throws -> CIRAWFilter {
-        guard CameraRAW.source(for:url) != nil, let raw=CIRAWFilter(imageURL:url) else {
-            throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
+        if CameraRAW.source(for:url) != nil {
+            if let raw=CIRAWFilter(imageURL:url) { return raw }
+            // File providers can lose the UTI. Retry the original RAF bytes
+            // with the explicit decoder hint, never the embedded preview.
+            if CameraRAW.isRAF(url), let data=try? Data(contentsOf:url,options:.mappedIfSafe),
+               let raw=CIRAWFilter(imageData:data,identifierHint:CameraRAW.rafIdentifier) { return raw }
         }
-        return raw
+        throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
     }
 
     public static func inspect(_ url: URL) throws -> CameraInfo {
