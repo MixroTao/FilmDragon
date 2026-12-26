@@ -420,6 +420,44 @@ func highlightColor(_ engine:Renderer) throws {
     }
 }
 
+func blueLights(_ engine:Renderer) throws {
+    // A narrow-band emitter against a dim neutral background. The negative
+    // camera-matrix lobes drive BT.2020 Y through zero partway up the ramp.
+    let lights=try engine.target(width:512,height:128) { x,y in
+        let t=Float(x)/511
+        let emitter:RGB = y<64 ? [-0.04,-0.11,1] : [0.08,0.01,1]
+        return RGB(repeating:0.08)+emitter*(20*t)
+    }
+    var r=Recipe()
+    r.output.delivery = .appleHEIC
+    for stock in ["","kodak_vision3_250d","fujifilm_provia_100f",Stock.silverPush.id] {
+        r.film.enabled = !stock.isEmpty
+        if r.film.enabled { r.film.stockID=stock }
+        r.film.texture.enabled=false
+        let f=try engine.develop(lights,recipe:r)
+        for y in [32,96] {
+            var previous=f.hdrValue(x:0,y:y)
+            for x in 1..<512 {
+                let c=f.hdrValue(x:x,y:y)
+                try check(c.min()>=0 && c.max().isFinite && c.max()>0.01,"blue light blackout · "+stock)
+                try check(distance(c,previous)<0.15,"blue light discontinuity · "+stock)
+                previous=c
+            }
+            if stock.isEmpty || stock=="kodak_vision3_250d" {
+                try check(previous.z>previous.y && previous.y>0.1*previous.z,"blue core chroma")
+                try check(previous.y>f.hdrValue(x:128,y:y).y,"blue core inversion")
+            }
+        }
+        if stock=="kodak_vision3_250d" {
+            r.film.texture.enabled=true
+            let textured=try engine.develop(lights,recipe:r)
+            let image=try read(engine.encode(textured).data,512,128,options:r.output)
+            let center=row(image,y:95)[448]
+            try check(center.z>center.y && center.y>0.25,"blue light HEIC round trip")
+        }
+    }
+}
+
 func recoveredHighlights(_ engine:Renderer) throws {
     // A warm defocused light with an early red plateau, a green reversal
     // and a blue cast at the core. Units are relative to camera baseline.
@@ -978,6 +1016,7 @@ do {
     try filmMTF(engine)
     try displayContrast(engine)
     try highlightColor(engine)
+    try blueLights(engine)
     try recoveredHighlights(engine)
     try sharing(engine)
     try filmBalance(engine)

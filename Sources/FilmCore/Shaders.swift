@@ -22,8 +22,33 @@ enum Shaders {
         float mapped=start+room*excess/(room+excess);
         return y+(rgb-y)*(mapped/distance);
     }
+    // Narrow-band LEDs can give negative R and G after camera conversion.
+    // Y may even cross zero while B is still rising. Estimate a lower bound
+    // from B with a smooth join, before metering, film balance or fitChroma.
+    inline float3 recoverBlue(float3 rgb) {
+        float b=rgb.b;
+        if (b<=.03f || b<=max(rgb.r,rgb.g)) return rgb;
+        float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
+        float delta=.105f*b-y;
+        float radius=.095f*b;
+        if (delta<=-radius) return rgb;
+        float shoulder=max(radius-abs(delta),0.f);
+        float lift=max(delta,0.f)+shoulder*shoulder/(4.f*radius);
+        return rgb+lift*smoothstep(.03f,.40f,b)*smoothstep(.0f,.5f,1.f-max(rgb.r,rgb.g)/b);
+    }
     inline float3 cameraColor(float3 rgb) {
-        return fitChroma(rgb,dot(rgb,float3(.26270021f,.67799807f,.05930172f)),.78f);
+        float y=dot(rgb,float3(.26270021f,.67799807f,.05930172f));
+        float3 c=fitChroma(rgb,y,.78f);
+        // The lower gamut boundary alone puts no useful limit on B/Y.
+        // Roll off only the excess chroma about the same neutral axis.
+        float distance=c.b-y;
+        float start=1.5f*y+.18f;
+        if (y<=0.f || distance<=start) return c;
+        float excess=distance-start;
+        float room=1.2f*y+.18f;
+        float scale=(start+room*excess/(room+excess))/distance;
+        float blue=smoothstep(.0f,.5f,1.f-max(c.r,c.g)/c.b);
+        return y+(c-y)*mix(1.f,scale,blue);
     }
     // ITU-R BT.2100-3 Table 4. Input is exposure-adjusted scene light,
     // output is linear display light relative to 203 nit. No PQ coding here.
@@ -141,7 +166,7 @@ enum Shaders {
     // Meter scene-linear BT.2020 after global EV. Interpolate the three
     // offsets in stops, with half-stop rounded ends at gray and ±5 EV.
     inline float3 adjustedScene(float3 raw, constant float4* p) {
-        float3 scene=raw*p[0].x;
+        float3 scene=recoverBlue(raw*p[0].x);
         float4 tones=p[14];
         if(tones.w==0.f) return scene;
         float y=dot(scene,float3(.26270021f,.67799807f,.05930172f));
