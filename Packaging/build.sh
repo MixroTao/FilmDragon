@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 if [[ ${1:-} == ios ]]; then
     exec /bin/zsh Packaging/archive-ios.sh
 fi
+if [[ ${1:-} == notarize ]]; then
+    shift
+    exec /bin/zsh Packaging/notarize.sh "$@"
+fi
 mkdir -p .build dist
 zmodload zsh/system
 : >> .build/package.lock

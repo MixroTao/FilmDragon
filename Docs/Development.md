@@ -31,6 +31,22 @@ Mac 版本号在 [Info.plist](../Packaging/Info.plist) 里，iPhone 版本号在
 
 工作区干净时，Mac 打包脚本创建本地标签 `v版本-build.构建号`。有未提交的改动时，版本记录带 `-dirty`，从源码压缩包构建时标记为 `source`。发布前按[分发检查](Licensing.md#分发检查)核对源码和许可。
 
+### Mac 应用公证
+
+用 `Packaging/build.sh` 完成本地构建后，在 Xcode 登录有 Developer ID 分发权限的账号。即使钥匙串里没有本地证书，Xcode 也可以用[云管理证书](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/)签名。
+
+下面三步使用 `dist/builds.tsv` 里最后一版 Mac 构建。把 `TEAM_ID` 换成自己的开发团队 ID。公证完成前请保留这条记录为最新一条。
+
+```sh
+Packaging/build.sh notarize prepare
+Packaging/build.sh notarize submit TEAM_ID
+Packaging/build.sh notarize export
+```
+
+第一步从原 DMG 创建归档。第二步将应用提交 Apple。等 Apple 接受后再执行第三步，取回带公证凭据的应用，验证签名和 Gatekeeper 检查结果，再封装 DMG。如果还在处理，稍后重试第三步即可。
+
+发布用的 `*-notarized.dmg`、校验文件和构建记录位于 `dist/Apple-版本-构建号/`。原 DMG 和标签保留不变。可用 `Tests/Packaging/notarize.sh` 在本地模拟提交并检查保护措施，测试不会联系 Apple。
+
 ## iPhone 渲染与测试
 
 手机按导出尺寸预留少量余量解码 RAW，选择原图时按原始分辨率解码。胶片处理后在线性空间缩图。拖动滑条时预览长边上限为 1280 像素，松手后为 4096 像素。批量导出逐张处理，减少内存占用。
