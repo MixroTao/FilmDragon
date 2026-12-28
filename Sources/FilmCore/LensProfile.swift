@@ -48,7 +48,7 @@ struct LensProfile: Sendable {
         return result.mapValues { $0.sorted { $0.crop > $1.crop } }
     }()
 
-    static func match(properties:[String:Any], size:CGSize, extension ext:String) -> LensProfile? {
+    static func match(properties:[AnyHashable:Any], size:CGSize, extension ext:String) -> LensProfile? {
         // Restrict vendor profiles to original Canon containers. A converted
         // DNG may have applied geometric opcodes before reaching this point.
         guard ["cr2","cr3"].contains(ext.lowercased()),
@@ -114,5 +114,60 @@ struct LensProfile: Sendable {
         let lo=points[i-1], hi=points[i]
         let t=(x-lo[0])/(hi[0]-lo[0])
         return vector(lo)+(vector(hi)-vector(lo))*t
+    }
+}
+
+/// Only one provider is active for an original. Apple's switch is atomic:
+/// it doesn't report which individual aberrations it will correct.
+public enum LensSupport: Equatable, Sendable {
+    case unavailable
+    case apple
+    case profile(name:String, distortion:Bool, shading:Bool)
+}
+
+extension LensProfile {
+    /// Inverse mapping from an ideal image point to the distorted source.
+    /// PTLens radii use half the *calibration* frame height. The PA model
+    /// instead measures the original source radius in half diagonals.
+    func parameters(width:Int,height:Int,develop d:Develop) -> [SIMD4<Float>]? {
+        guard d.lensCorrection else { return nil }
+        let warp=d.correctDistortion ? distortion:nil
+        let light=d.correctVignetting ? shading:nil
+        guard warp != nil || light != nil else { return nil }
+        let w=Float(width), h=Float(height)
+        let halfDiagonal=hypot(w,h)*0.5
+        let norm=(warp?.coverage ?? 0)*hypot(Float(1.5),1)/halfDiagonal
+        let coeff=warp?.coefficients ?? .zero
+        let scale=Self.inscribedScale(width:w,height:h,norm:norm,coeff:coeff)
+        return [[w,h,scale,norm],SIMD4(coeff,1-coeff.sum()),
+                SIMD4(light?.coefficients ?? .zero,(light?.coverage ?? 0)/halfDiagonal)]
+    }
+
+    // Check the whole perimeter, not just the corners. Along an edge the
+    // largest radial multiplier can also be inside the interval (moustache).
+    static func inscribedScale(width:Float,height:Float,norm:Float,coeff:SIMD3<Float>) -> Float {
+        if norm==0 { return 1 }
+        let lo=(min(width,height)-1)*0.5*norm
+        let hi=hypot(width-1,height-1)*0.5*norm
+        let a=coeff.x, b=coeff.y, c=coeff.z, d=1-coeff.sum()
+        func factor(_ r:Float) -> Float { ((a*r+b)*r+c)*r+d }
+        var critical=[Float]()
+        if a != 0 {
+            let disc=b*b-3*a*c
+            if disc>=0 { critical=[(-b+sqrt(disc))/(3*a),(-b-sqrt(disc))/(3*a)] }
+        } else if b != 0 { critical=[-c/(2*b)] }
+        func fits(_ s:Float) -> Bool {
+            let l=lo*s, h=hi*s
+            var peak=max(factor(l),factor(h))
+            for r in critical where r>l && r<h { peak=max(peak,factor(r)) }
+            return s*peak<=1
+        }
+        if fits(1) { return 1 }
+        var left:Float=0, right:Float=1
+        for _ in 0..<22 {
+            let m=(left+right)/2
+            if fits(m) { left=m } else { right=m }
+        }
+        return left
     }
 }

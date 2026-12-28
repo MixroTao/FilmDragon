@@ -217,6 +217,60 @@ enum Shaders {
         int j=min(int(t),int(range.z)-2);
         return mix(gains[j],gains[j+1],t-float(j));
     }
+    inline float4 cubicWeights(float t) {
+        float t2=t*t, t3=t2*t;
+        return float4(-.5f*t+t2-.5f*t3, 1.f-2.5f*t2+1.5f*t3,
+                      .5f*t+2.f*t2-1.5f*t3, .5f*(t3-t2));
+    }
+
+    // One inverse warp in linear camera light. Restrict cubic overshoot
+    // to the local range, preserving negative values and HDR headroom.
+    inline float3 lensSample(device const half4* src, int2 size, float2 xy) {
+        int2 origin=int2(floor(xy));
+        float2 t=fract(xy);
+        float4 wx=cubicWeights(t.x), wy=cubicWeights(t.y);
+        float3 value=0.f, low=65504.f, high=-65504.f;
+        for(int y=0;y<4;y++) {
+            int j=clamp(origin.y+y-1,0,size.y-1)*size.x;
+            float3 row=0.f;
+            for(int x=0;x<4;x++) {
+                int k=j+clamp(origin.x+x-1,0,size.x-1);
+                float3 sample=float3(src[k].rgb);
+                row+=wx[x]*sample;
+                if((x==1 || x==2) && (y==1 || y==2)) {
+                    low=min(low,sample);
+                    high=max(high,sample);
+                }
+            }
+            value+=wy[y]*row;
+        }
+        return clamp(value,low,high);
+    }
+
+    kernel void lensCorrection(device const half4* src [[buffer(0)]],
+                               device half4* dst [[buffer(1)]],
+                               constant float4* p [[buffer(2)]],
+                               uint i [[thread_position_in_grid]]) {
+        int2 size=int2(p[0].xy);
+        float2 center=(p[0].xy-1.f)*.5f;
+        float2 pos=float2(i%uint(size.x),i/uint(size.x))-center;
+        float3 color;
+        if(p[0].w>0.f) {
+            pos*=p[0].z;
+            float r=length(pos)*p[0].w;
+            float4 k=p[1];
+            pos*=((k.x*r+k.y)*r+k.z)*r+k.w;
+            color=lensSample(src,size,center+pos);
+        } else color=float3(src[i].rgb);
+        // Shading is a property of the ray at its source position.
+        float4 v=p[2];
+        float r2=dot(pos,pos)*v.w*v.w;
+        float transmission=clamp(1.f+r2*(v.x+r2*(v.y+r2*v.z)),.25f,1.f);
+        // The spare component of the opaque RAW holds inverse gain (normally 1).
+        // Shading correction must not count as additional sensor exposure.
+        dst[i]=half4(half3(clamp(color/transmission,-65504.f,65504.f)),half(transmission));
+    }
+
     // Estimate support for a blown white core on a coarse grid. Work in
     // sensor-relative units, before preview matching or the user's EV gain.
     kernel void highlightSupport(device const half4* raw [[buffer(0)]],
@@ -231,7 +285,8 @@ enum Shaders {
                 int2 q=center+int2(x,y)*int(d.w/2);
                 float r2=float(x*x+y*y)/256.f;
                 if(r2>=1.f || any(q<0) || any(q>=int2(d.xy))) continue;
-                float3 c=float3(raw[q.y*d.x+q.x].rgb)*scale;
+                float4 sample=float4(raw[q.y*d.x+q.x]);
+                float3 c=sample.rgb*(scale*sample.w);
                 float low=-mx(-c);
                 if(low<=.85f) continue;
                 float whiteCore=smoothstep(.85f,1.08f,low)*smoothstep(.6f,.85f,low/mx(c));
@@ -278,7 +333,11 @@ enum Shaders {
                         device const float3* gains [[buffer(11)]],
                         device const float* highlights [[buffer(12)]], uint i [[thread_position_in_grid]]) {
         float3 raw=float3(input[i].rgb);
-        if(p[13].w>0.f) raw=recoverLight(raw,i,p[13],highlights);
+        if(p[13].w>0.f) {
+            float4 support=p[13];
+            support.w*=float(input[i].w);
+            raw=recoverLight(raw,i,support,highlights);
+        }
         float3 scene=adjustedScene(raw,p);
         bool outputPQ = p[0].y != 0 && p[10].x != 0 && p[10].z != 0;
         if (p[0].y != 0) {
