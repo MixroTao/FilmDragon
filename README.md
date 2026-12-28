@@ -18,7 +18,7 @@
 
 ## 安装
 
-- **Mac**　从上方按钮下载的 Mac 版已使用 Developer ID 签名并通过 Apple 公证。打开 DMG，把 FilmDragon 拖入「应用程序」。首次启动时，如果系统提示应用来自互联网，点「打开」即可。需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。
+- **Mac**　打开 DMG，把 FilmDragon 拖入「应用程序」。需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。1.13.0 使用本地临时签名，尚未通过 Apple 公证。也可下载 [1.12.0 公证版](https://github.com/MixroTao/FilmDragon/releases/download/v1.12.0-build.33-notarized/FilmDragon.dmg)。
 - **iPhone**　用 Mac 上的 Xcode [编译安装](Docs/iPhone.md)。需要 iOS 18 或更新版本，也可以让 DSH、Codex 之类的一键帮你安装。
 
 ## 从 RAW 到 HDR
