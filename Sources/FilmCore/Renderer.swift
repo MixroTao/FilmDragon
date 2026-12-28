@@ -125,10 +125,17 @@ public final class Renderer {
             .trimmingCharacters(in:.whitespacesAndNewlines)
         var supported = false
         if #available(macOS 26.0, iOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
-        return CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
+        var info=CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
                           temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
                           camera:model.isEmpty ? url.pathExtension.uppercased():model,
                           recoverySupported:supported)
+        info.lensSupport = .native(supported:raw.isLensCorrectionSupported,enabled:raw.isLensCorrectionEnabled)
+        if info.lensSupport == .unavailable,
+           let profile=LensProfile.match(properties:raw.properties,size:size,extension:url.pathExtension) {
+            info.lensProfile=profile
+            info.lensSupport = .profile(name:profile.name,distortion:profile.distortion != nil,shading:profile.shading != nil)
+        }
+        return info
     }
 
     public func decode(_ url: URL, develop d: Develop, maxEdge: Int? = nil) throws -> RawFrame {
@@ -148,6 +155,8 @@ public final class Renderer {
             let size = raw.nativeSize
             raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
         }
+        // Keep preview metering independent of user lens toggles.
+        if camera.lensSupport == .apple { raw.isLensCorrectionEnabled=d.lensCorrection }
         if !d.useBaseline { raw.baselineExposure=0 }
         if #available(macOS 26.0, iOS 26.0, *), raw.isHighlightRecoverySupported {
             raw.isHighlightRecoveryEnabled=d.recoverHighlights
@@ -171,7 +180,19 @@ public final class Renderer {
         // Baseline is already present in the linear pixels. Only remove it
         // for the clipping estimate, never for the actual image.
         let white:Float? = camera.recoverySupported && d.recoverHighlights ? exp2f(raw.baselineExposure):nil
-        return RawFrame(width:w,height:h,linear:result,camera:camera,recoveryWhite:white)
+        let linear=try correctLens(result,width:w,height:h,profile:camera.lensProfile,develop:d)
+        return RawFrame(width:w,height:h,linear:linear,camera:camera,recoveryWhite:white)
+    }
+
+    func correctLens(_ input:MTLBuffer,width:Int,height:Int,profile:LensProfile?,develop:Develop) throws -> MTLBuffer {
+        guard let p=profile?.parameters(width:width,height:height,develop:develop) else { return input }
+        let result=try gpu.buffer(width*height*8)
+        try gpu.run("lensCorrection",count:width*height) { enc in
+            enc.setBuffer(input,offset:0,index:0)
+            enc.setBuffer(result,offset:0,index:1)
+            p.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:2) }
+        }
+        return result
     }
 
     public func develop(_ input: RawFrame, recipe: Recipe) throws -> Frame {

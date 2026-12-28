@@ -18,9 +18,24 @@ public struct Develop: Equatable, Sendable {
     public var temperature: Float?
     public var tint: Float?
     public var recoverHighlights = true
+    public var lensCorrection = true
+    public var correctDistortion = true
+    public var correctVignetting = true
     public var useBaseline = true
     public var matchPreview = true
     public init() {}
+
+    /// Mac and iPhone cache the linear RAW before tone, film and display adjustments.
+    public var decodeSettings: Develop {
+        var raw=self
+        raw.ev=0
+        raw.highlightEV=0
+        raw.midGrayEV=0
+        raw.shadowEV=0
+        raw.useOOTF=false
+        raw.matchPreview=false
+        return raw
+    }
 }
 
 /// Approximate camera aperture widths, not the width of the perforated film.
@@ -192,6 +207,8 @@ public struct CameraInfo: Sendable {
     public internal(set) var previewEV: Float?
     public let camera: String
     public let recoverySupported: Bool
+    public internal(set) var lensSupport: LensSupport = .unavailable
+    var lensProfile: LensProfile?
     public var dimensions: String { "\(width) × \(height)" }
 }
 

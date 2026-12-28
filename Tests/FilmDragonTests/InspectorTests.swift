@@ -22,6 +22,56 @@ final class InspectorTests: XCTestCase {
         XCTAssertTrue(c.sendAction(c.action,to:c.target))
     }
 
+    func testLensControlsFollowTheCurrentOriginal() async throws {
+        _=NSApplication.shared
+        let inspector=Inspector()
+        var recipe=Recipe()
+        inspector.changed={ recipe=$0 }
+        var camera=CameraInfo(width:6000,height:4000,temperature:5500,tint:0,baseline:0,
+                              camera:"Test",recoverySupported:true)
+        inspector.display(recipe,camera)
+        XCTAssertNil(switches(inspector,"Lens correction"))
+        camera.lensSupport = .profile(name:"Test lens",distortion:true,shading:true)
+        inspector.display(recipe,camera)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.on)
+        XCTAssertNil(switches(inspector,"Distortion correction"))
+        try flip(inspector,"Lens correction")
+        XCTAssertFalse(recipe.develop.lensCorrection)
+        select(inspector.modes,1)
+        XCTAssertEqual(switches(inspector,"Vignetting correction")?.isEnabled,false)
+        try flip(inspector,"Lens correction")
+        try flip(inspector,"Vignetting correction")
+        XCTAssertTrue(recipe.develop.correctDistortion)
+        XCTAssertFalse(recipe.develop.correctVignetting)
+        try flip(inspector,"Lens correction")
+        try flip(inspector,"Lens correction")
+        XCTAssertFalse(recipe.develop.correctVignetting)
+        try flip(inspector,"Distortion correction")
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.off)
+        try flip(inspector,"Lens correction")
+        XCTAssertTrue(recipe.develop.correctDistortion && recipe.develop.correctVignetting)
+        camera.lensSupport = .profile(name:"Other",distortion:true,shading:false)
+        inspector.display(recipe,camera)
+        XCTAssertNotNil(switches(inspector,"Distortion correction"))
+        XCTAssertNil(switches(inspector,"Vignetting correction"))
+        camera.lensSupport = .apple
+        inspector.display(recipe,camera)
+        XCTAssertNil(switches(inspector,"Distortion correction"))
+        XCTAssertNil(switches(inspector,"Vignetting correction"))
+        try flip(inspector,"Lens correction")
+        XCTAssertFalse(recipe.develop.lensCorrection)
+        camera.lensSupport = .unavailable
+        inspector.display(recipe,camera)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.isEnabled,false)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.off)
+        camera.lensSupport = .managed
+        inspector.display(recipe,camera)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.isEnabled,false)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.on)
+        select(inspector.modes,0)
+        XCTAssertNil(switches(inspector,"Lens correction"))
+    }
+
     func testPreviewExposure() async throws {
         _=NSApplication.shared
         let inspector=Inspector()

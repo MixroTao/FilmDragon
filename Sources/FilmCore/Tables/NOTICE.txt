@@ -40,3 +40,13 @@ Revision ae064afa11e4f764158f374187c49c9680633f7b
 FilmDragon implements its own Swift and Metal pipeline and container writer.
 The distribution includes no OwenYou Python sources, libultrahdr binaries
 or libjpeg-turbo. JPEG streams are encoded with Apple Image I/O.
+
+CanonLenses.json
+Derived from the Lensfun database by the Lensfun project and contributors
+https://github.com/lensfun/lensfun/tree/87f8212fb2378b23f40b02cb9c826894970ebb3a/data/db
+Sources: mil-canon.xml and slr-canon.xml
+Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://creativecommons.org/licenses/by-sa/3.0/
+Adapted by FilmDragon on 2026-12-28. Selected Canon rectilinear profiles,
+converted distortion and far-focus shading coefficients to JSON, omitted
+other calibration types. This data file retains the same license.

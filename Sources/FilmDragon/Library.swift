@@ -135,13 +135,7 @@ final class PreviewWorker {
             guard let self, let work, !work.isCancelled else { return }
             autoreleasepool {
                 do {
-                    var raw=r.develop
-                    raw.ev=0
-                    raw.highlightEV=0
-                    raw.midGrayEV=0
-                    raw.shadowEV=0
-                    raw.useOOTF=false
-                    raw.matchPreview=false
+                    let raw=r.develop.decodeSettings
                     let pixels:RawFrame
                     let maxEdge:Int?=proof ? nil:2048
                     if let last=self.source, last.url==url, last.settings==raw, last.maxEdge==maxEdge {
