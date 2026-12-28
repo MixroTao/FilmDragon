@@ -24,6 +24,18 @@ public struct Develop: Equatable, Sendable {
     public var useBaseline = true
     public var matchPreview = true
     public init() {}
+
+    /// Mac and iPhone cache the linear RAW before tone, film and display adjustments.
+    public var decodeSettings: Develop {
+        var raw=self
+        raw.ev=0
+        raw.highlightEV=0
+        raw.midGrayEV=0
+        raw.shadowEV=0
+        raw.useOOTF=false
+        raw.matchPreview=false
+        return raw
+    }
 }
 
 /// Approximate camera aperture widths, not the width of the perforated film.

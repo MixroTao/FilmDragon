@@ -124,12 +124,12 @@ final class Adjustments: UIView {
         scroll.addSubview(r)
     }
 
-    private func toggle(_ name: String, _ on: Bool, enabled: Bool = true, hint: String = "",
+    private func toggle(_ name: String, _ on: Bool, id: String, enabled: Bool = true, hint: String = "",
                         change: @escaping (inout Recipe, Bool) -> Void) {
         let label = textLabel(name, 15, weight: .semibold)
         let note = textLabel(hint, 11, ink: Ink.dim)
         let control = UISwitch()
-        control.accessibilityIdentifier = hint.isEmpty ? "film.enabled" : "film.texture"
+        control.accessibilityIdentifier = id
         control.onTintColor = Ink.brown
         control.isOn = on
         control.isEnabled = enabled
@@ -273,9 +273,14 @@ final class Adjustments: UIView {
             slider(L("Highlights"), d.highlightEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.highlightEV = $1 }
             slider(L("Middle gray"), d.midGrayEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.midGrayEV = $1 }
             slider(L("Shadows"), d.shadowEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.shadowEV = $1 }
+            if let support = editor.camera?.lensSupport, support != .unavailable {
+                toggle(L("Lens correction"), d.lensCorrection, id: "raw.lens", hint: support == .apple ? "Apple" : "Lensfun") {
+                    $0.develop.lensCorrection = $1
+                }
+            }
         case 1:
             let f = r.film, t = f.texture
-            toggle(L("Film simulation"), f.enabled) { $0.film.enabled = $1 }
+            toggle(L("Film simulation"), f.enabled, id: "film.enabled") { $0.film.enabled = $1 }
             let list = Stock.menuOrder
             let names = list.map { $0.name + "  ·  " + ($0.monochrome ? L("High contrast B&W") : L($0.negative ? "Negative" : "Reversal")) }
             let index = list.firstIndex { $0.id == f.stockID } ?? 0
@@ -283,7 +288,7 @@ final class Adjustments: UIView {
             if !list[index].negative {
                 slider(L("Light box"), f.lightboxNits, 203...4000, 1, 0, "nit", enabled: f.enabled) { $0.film.lightboxNits = $1 }
             }
-            toggle(L("Film texture"), t.enabled, enabled: f.enabled, hint: L("Grain, halation, MTF")) { $0.film.texture.enabled = $1 }
+            toggle(L("Film texture"), t.enabled, id: "film.texture", enabled: f.enabled, hint: L("Grain, halation, MTF")) { $0.film.texture.enabled = $1 }
             let formats = FilmFormat.allCases
             menu(L("Format"), formats.map(\.title), formats.firstIndex { $0.rawValue == t.formatMM } ?? 0,
                  enabled: f.enabled && t.enabled) { $0.film.texture.formatMM = formats[$1].rawValue }

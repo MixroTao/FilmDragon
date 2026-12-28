@@ -214,6 +214,7 @@ final class Inspector: Surface {
         num(L("Highlights"),d.highlightEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.highlightEV=$1 }
         num(L("Middle gray"),d.midGrayEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.midGrayEV=$1 }
         num(L("Shadows"),d.shadowEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.shadowEV=$1 }
+        if let camera { lensControls(camera.lensSupport,d) }
         guard pro else { return }
         if let camera {
             toggle(L("Camera baseline"),d.useBaseline,readout:String(format:"%+.2f EV",camera.baseline)) {
@@ -232,6 +233,40 @@ final class Inspector: Surface {
         }
         toggle(L("Display contrast · OOTF"),d.useOOTF && !recipe.film.enabled,enabled:!recipe.film.enabled) {
             $0.recipe.develop.useOOTF=$1; $0.update()
+        }
+    }
+
+    private func lensControls(_ support:LensSupport,_ d:Develop) {
+        let title=L("Lens correction")
+        switch support {
+        case .unavailable:
+            if pro { toggle(title,false,enabled:false,readout:L("No match")) { _,_ in } }
+        case .apple:
+            toggle(title,d.lensCorrection,readout:"Apple") {
+                $0.recipe.develop.lensCorrection=$1; $0.update()
+            }
+        case let .profile(name,distortion,shading):
+            let selected=(distortion && d.correctDistortion) || (shading && d.correctVignetting)
+            let enabled=d.lensCorrection && selected
+            toggle(title,enabled,readout:"Lensfun",tip:name) { inspector,on in
+                inspector.recipe.develop.lensCorrection=on
+                if on && !selected {
+                    if distortion { inspector.recipe.develop.correctDistortion=true }
+                    if shading { inspector.recipe.develop.correctVignetting=true }
+                }
+                inspector.update(true)
+            }
+            guard pro else { return }
+            if distortion {
+                toggle(L("Distortion correction"),d.correctDistortion,enabled:enabled,tip:name) {
+                    $0.recipe.develop.correctDistortion=$1; $0.update(true)
+                }
+            }
+            if shading {
+                toggle(L("Vignetting correction"),d.correctVignetting,enabled:enabled,tip:name) {
+                    $0.recipe.develop.correctVignetting=$1; $0.update(true)
+                }
+            }
         }
     }
 

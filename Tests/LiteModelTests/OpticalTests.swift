@@ -3,6 +3,21 @@ import Metal
 @testable import FilmCore
 
 final class OpticalTests: XCTestCase {
+    func testDecodeCacheTracksOpticsButIgnoresTone() {
+        let initial=Develop().decodeSettings
+        var grade=Develop()
+        grade.ev=1
+        grade.highlightEV=0.5
+        grade.useOOTF.toggle()
+        grade.matchPreview.toggle()
+        XCTAssertEqual(grade.decodeSettings,initial)
+        for option in [\Develop.lensCorrection,\Develop.correctDistortion,\Develop.correctVignetting] {
+            var edit=grade
+            edit[keyPath:option]=false
+            XCTAssertNotEqual(edit.decodeSettings,initial)
+        }
+    }
+
     func testFullFramePrime() throws {
         let tags:[String:Any]=["{TIFF}":["Make":"Canon"],"{Exif}":["FocalPlaneResolutionUnit":2,
             "FocalPlaneXResolution":4922.2,"FNumber":1.2,"FocalLength":45,"LensModel":"RF45mm F1.2 STM"]]

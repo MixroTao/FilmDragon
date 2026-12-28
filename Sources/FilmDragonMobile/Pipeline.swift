@@ -100,9 +100,7 @@ actor PocketPipeline {
         // Request a small margin for decoder rounding. Final dimensions always
         // come from the oriented, native camera size, even for a fractional scale.
         let edge = end + 8 < longest ? end + 8 : nil
-        var d = Develop()
-        d.temperature = recipe.develop.temperature
-        d.tint = recipe.develop.tint
+        let d = recipe.develop.decodeSettings
         let raw: RawFrame
         if preview, let last = cached, last.url == url, last.settings == d, last.edge == edge {
             raw = last.pixels
