@@ -122,7 +122,21 @@ struct LensProfile: Sendable {
 public enum LensSupport: Equatable, Sendable {
     case unavailable
     case apple
+    /// The decoder reports correction on but does not support changing it.
+    case managed
     case profile(name:String, distortion:Bool, shading:Bool)
+
+    public var canToggle: Bool {
+        switch self {
+        case .apple, .profile: return true
+        case .unavailable, .managed: return false
+        }
+    }
+
+    static func native(supported:Bool,enabled:Bool) -> LensSupport {
+        if supported { return .apple }
+        return enabled ? .managed : .unavailable
+    }
 }
 
 extension LensProfile {

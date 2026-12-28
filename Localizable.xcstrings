@@ -69,6 +69,23 @@
         }
       }
     },
+    "Managed by OS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed by OS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统管理"
+          }
+        }
+      }
+    },
     "Mono · Display P3": {
       "extractionState": "manual",
       "localizations": {

@@ -63,6 +63,13 @@ final class InspectorTests: XCTestCase {
         camera.lensSupport = .unavailable
         inspector.display(recipe,camera)
         XCTAssertEqual(switches(inspector,"Lens correction")?.isEnabled,false)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.off)
+        camera.lensSupport = .managed
+        inspector.display(recipe,camera)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.isEnabled,false)
+        XCTAssertEqual(switches(inspector,"Lens correction")?.state,.on)
+        select(inspector.modes,0)
+        XCTAssertNil(switches(inspector,"Lens correction"))
     }
 
     func testPreviewExposure() async throws {

@@ -2,7 +2,7 @@
 
 Mac 和 iPhone 都会为支持的照片默认开启「镜头校正」。切换照片时会重新匹配镜头，复制调色只复制开关。Mac 的 Pro 模式还会显示当前来源和可用的分项。
 
-1. 优先查询 [Apple RAW 的镜头校正支持](https://developer.apple.com/documentation/coreimage/cirawfilter/islenscorrectionsupported)。系统支持时由原生解码器控制，Apple 的开关不提供独立的暗角设置。
+1. 优先查询 [Apple RAW 的镜头校正支持](https://developer.apple.com/documentation/coreimage/cirawfilter/islenscorrectionsupported)。系统支持时由原生解码器控制，Apple 的开关不提供独立的暗角设置。若系统报告已开启且无法切换，Pro 显示「系统管理」，Basic 隐藏开关。此时保留解码器输出，避免重复校正。
 2. 系统既不支持也未启用校正时，为佳能 CR2、CR3 查找下方的 Lensfun 数据。Pro 模式可分别调整「畸变校正」和「暗角补偿」。这一路径跳过转换的 DNG，以免重复校正。
 3. 两种方式都不可用时保持原图。Basic 隐藏开关，Pro 显示「未匹配」。
 

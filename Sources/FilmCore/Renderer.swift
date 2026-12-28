@@ -129,10 +129,9 @@ public final class Renderer {
                           temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
                           camera:model.isEmpty ? url.pathExtension.uppercased():model,
                           recoverySupported:supported)
-        if raw.isLensCorrectionSupported {
-            info.lensSupport = .apple
-        } else if !raw.isLensCorrectionEnabled,
-                  let profile=LensProfile.match(properties:raw.properties,size:size,extension:url.pathExtension) {
+        info.lensSupport = .native(supported:raw.isLensCorrectionSupported,enabled:raw.isLensCorrectionEnabled)
+        if info.lensSupport == .unavailable,
+           let profile=LensProfile.match(properties:raw.properties,size:size,extension:url.pathExtension) {
             info.lensProfile=profile
             info.lensSupport = .profile(name:profile.name,distortion:profile.distortion != nil,shading:profile.shading != nil)
         }

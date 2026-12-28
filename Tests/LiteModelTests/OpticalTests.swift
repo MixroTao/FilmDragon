@@ -3,6 +3,18 @@ import Metal
 @testable import FilmCore
 
 final class OpticalTests: XCTestCase {
+    func testSystemManagedCorrectionBlocksProfileFallback() {
+        XCTAssertEqual(LensSupport.native(supported:false,enabled:true),.managed)
+        XCTAssertFalse(LensSupport.managed.canToggle)
+        XCTAssertEqual(LensSupport.native(supported:false,enabled:false),.unavailable)
+        XCTAssertFalse(LensSupport.unavailable.canToggle)
+        for on in [true,false] {
+            XCTAssertEqual(LensSupport.native(supported:true,enabled:on),.apple)
+        }
+        XCTAssertTrue(LensSupport.apple.canToggle)
+        XCTAssertTrue(LensSupport.profile(name:"Test",distortion:true,shading:false).canToggle)
+    }
+
     func testDecodeCacheTracksOpticsButIgnoresTone() {
         let initial=Develop().decodeSettings
         var grade=Develop()

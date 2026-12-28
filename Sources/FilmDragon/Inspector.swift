@@ -241,6 +241,8 @@ final class Inspector: Surface {
         switch support {
         case .unavailable:
             if pro { toggle(title,false,enabled:false,readout:L("No match")) { _,_ in } }
+        case .managed:
+            if pro { toggle(title,true,enabled:false,readout:L("Managed by OS")) { _,_ in } }
         case .apple:
             toggle(title,d.lensCorrection,readout:"Apple") {
                 $0.recipe.develop.lensCorrection=$1; $0.update()
