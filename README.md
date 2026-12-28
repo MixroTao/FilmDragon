@@ -18,7 +18,7 @@
 
 ## 安装
 
-- **Mac**　打开DMG，把 FilmDragon 拖进「应用程序」，在设置 - 隐私与安全里信任程序即可打开。里需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。
+- **Mac**　从上方按钮下载的 Mac 版已使用 Developer ID 签名并通过 Apple 公证。打开 DMG，把 FilmDragon 拖入「应用程序」。首次启动时，如果系统提示应用来自互联网，点「打开」即可。需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。
 - **iPhone**　用 Mac 上的 Xcode [编译安装](Docs/iPhone.md)。需要 iOS 18 或更新版本，也可以让 DSH、Codex 之类的一键帮你安装。
 
 ## 从 RAW 到 HDR
