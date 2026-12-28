@@ -2,6 +2,12 @@
 
 FilmDragon 1.2 在 Apple M1 Max、内置 Liquid Retina XDR 屏幕和 Xcode 26 环境测试。实际可用 EDR 余量会变化。以下结果来自像素读数和系统绘制接口，未使用亮度计，也没有在用户的 iPhone、小红书、Android 相册或 Lightroom 上实测。
 
+## 1.13.0 解码器选择与镜头校正
+
+- 在 macOS 27.3.1 上用适马 FP2 原片检查自动选择、手动切换、恢复自动、切换照片与导出队列。对同一张照片依次使用 `8.dng`、`8`、`8.dng`，基准曝光和预览补偿均回到首次测量值。验证高光恢复及亮蓝色保护仍生效，检查无胶片和 Vision3 250D 的 3K Apple HDR HEIC 回读。
+- 用佳能 EOS C50、EOS RP 和 EOS 40D 测试 Lensfun 配置，检查 EOS R7 系统管理的校正状态。使用实拍直线、合成坐标图和线性亮度测试检查畸变与暗角的独立开关。实现细节见[镜头校正](LensCorrection.md)。
+- 另测一张暗光 CR3，Vision3 250D 输出 2K Ultra HDR JPEG 时，质量 95 的中心行 RGB 误差超过 DragonCheck 的 20% 阈值。旧版为 24.2%，启用镜头校正后为 21.9%，质量 100 时为 3.7%。该结果来自单张照片的一行像素，全图对应误差为 10.7%、10.6%、2.0%。
+
 ## 1.12.0 蓝色高光与富士 RAF
 
 - 在 macOS 27.3.1 上用 [raw.pixls.us](https://raw.pixls.us/) 的 X-T2 压缩 RAF（#865）、X100VI 无损压缩和压缩 RAF（#7301、#7302）全尺寸解码。用 Vision3 250D 输出 3K Apple HDR HEIC，回读确认方向、单通道 ISO 增益图与 4.93 倍文件余量。
