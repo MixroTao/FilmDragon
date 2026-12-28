@@ -17,6 +17,8 @@ public struct Develop: Equatable, Sendable {
     public var useOOTF = true
     public var temperature: Float?
     public var tint: Float?
+    /// nil selects the per-camera default. Overrides travel with a grade.
+    public var decoderVersion: String?
     public var recoverHighlights = true
     public var lensCorrection = true
     public var correctDistortion = true
@@ -198,6 +200,29 @@ public struct Recipe: Equatable, Sendable {
     }
 }
 
+/// Resolve against the current original, including when pasting across cameras.
+public struct RAWDecoderInfo: Equatable, Sendable {
+    public let supported: [String]
+    public let automatic: String
+    public let active: String
+
+    init(make:String,model:String,system:String,supported:[String],requested:String?) {
+        func compact(_ value:String) -> String {
+            value.uppercased().filter { !$0.isWhitespace }
+        }
+        let maker=compact(make), name=compact(model)
+        let fp2=(maker=="SIGMA" && (name=="FP2" || name=="SIGMAFP2")) ||
+                (maker.isEmpty && name=="SIGMAFP2")
+        self.supported=supported
+        automatic=fp2 && supported.contains("8.dng") ? "8.dng":system
+        if let requested,supported.contains(requested) {
+            active=requested
+        } else {
+            active=automatic
+        }
+    }
+}
+
 public struct CameraInfo: Sendable {
     public let width: Int
     public let height: Int
@@ -207,6 +232,7 @@ public struct CameraInfo: Sendable {
     public internal(set) var previewEV: Float?
     public let camera: String
     public let recoverySupported: Bool
+    public internal(set) var decoders: RAWDecoderInfo?
     public internal(set) var lensSupport: LensSupport = .unavailable
     var lensProfile: LensProfile?
     public var dimensions: String { "\(width) × \(height)" }

@@ -113,22 +113,32 @@ public final class Renderer {
         throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
     }
 
-    public static func inspect(_ url: URL) throws -> CameraInfo {
-        try metadata(filter(url),url)
+    public static func inspect(_ url: URL, decoderVersion: String? = nil) throws -> CameraInfo {
+        try metadata(filter(url),url,decoderVersion)
     }
 
-    private static func metadata(_ raw: CIRAWFilter, _ url: URL) -> CameraInfo {
-        let swap = raw.orientation.rawValue >= 5
-        let size = raw.nativeSize
+    private static func metadata(_ raw: CIRAWFilter, _ url: URL, _ requested:String?) -> CameraInfo {
         let tiff = raw.properties[kCGImagePropertyTIFFDictionary as String] as? [String:Any]
         let model=(tiff?[kCGImagePropertyTIFFModel as String] as? String ?? "")
             .trimmingCharacters(in:.whitespacesAndNewlines)
+        let versions=raw.supportedDecoderVersions
+        let decoders=RAWDecoderInfo(make:tiff?[kCGImagePropertyTIFFMake as String] as? String ?? "",
+                                    model:model,system:raw.decoderVersion.rawValue,
+                                    supported:versions.map(\.rawValue),requested:requested)
+        // Camera tuning, as-shot white balance and available corrections can
+        // change with the decoder. Select it before reading any of them.
+        if raw.decoderVersion.rawValue != decoders.active,
+           let version=versions.first(where: { $0.rawValue==decoders.active }) {
+            raw.decoderVersion=version
+        }
+        let swap = raw.orientation.rawValue >= 5
+        let size = raw.nativeSize
         var supported = false
         if #available(macOS 26.0, iOS 26.0, *) { supported=raw.isHighlightRecoverySupported }
         var info=CameraInfo(width:Int(swap ? size.height:size.width),height:Int(swap ? size.width:size.height),
                           temperature:raw.neutralTemperature,tint:raw.neutralTint,baseline:raw.baselineExposure,
                           camera:model.isEmpty ? url.pathExtension.uppercased():model,
-                          recoverySupported:supported)
+                          recoverySupported:supported,decoders:decoders)
         info.lensSupport = .native(supported:raw.isLensCorrectionSupported,enabled:raw.isLensCorrectionEnabled)
         if info.lensSupport == .unavailable,
            let profile=LensProfile.match(properties:raw.properties,size:size,extension:url.pathExtension) {
@@ -140,7 +150,7 @@ public final class Renderer {
 
     public func decode(_ url: URL, develop d: Develop, maxEdge: Int? = nil) throws -> RawFrame {
         let raw = try Self.filter(url)
-        var camera=Self.metadata(raw,url)
+        var camera=Self.metadata(raw,url,d.decoderVersion)
         raw.exposure=0
         raw.boostAmount=0
         raw.boostShadowAmount=0
@@ -338,7 +348,7 @@ private final class PreviewMeter {
 
     func estimate(_ url:URL, raw:CIRAWFilter, context:CIContext) -> Float? {
         let stamp=try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
-        let key="\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
+        let key="\(raw.decoderVersion.rawValue):\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
         if let value=cache.object(forKey:key)?.floatValue { return value.isFinite ? value:nil }
         let ev=measure(url,raw:raw,context:context)
         cache.setObject(NSNumber(value:ev ?? Float.nan),forKey:key)

@@ -19,6 +19,7 @@ Basic 模式默认使用完整 ACES 2 HDR 负片输出、彩色胶片中性灰�
 
 ## 01　RAW 和相机增益
 
+- 适马 FP2 在系统支持时优先使用 `8.dng`，其他机型沿用系统默认解码器。每张原片单独查询可用版本，指定的版本不可用时回到该相机的自动选择。先设置解码器，再读取拍摄白平衡、基准曝光、高光恢复和镜头校正能力。不同版本分别缓存预览匹配曝光，切换不会叠加补偿。
 - [Renderer.swift](../Sources/FilmCore/Renderer.swift) 直接请求 `CIRAWFilter` 输出。`boostAmount`、`boostShadowAmount`、`shadowBias`、`extendedDynamicRangeAmount` 设为 0。支持时把 `localToneMapAmount` 和 `contrastAmount` 也设为 0，关闭系统 RAW 色域映射。没有二次阴影提升、额外高光压缩或相机 JPEG 风格曲线。Apple 的去马赛克、校正与相机配置文件仍由系统实现，不能逐项审计其内部处理。
 - 保留系统解码器的相机基准曝光，可在 Pro 中独立关闭。它可能与 DNG 的 BaselineExposure 标签略有差异，程序不会再叠加该标签或拍摄时的曝光补偿。色温和色调写入 RAW 解码器。默认保持拍摄值。高光恢复在系统和机型支持时自动开启，重建已饱和通道可能改变局部颜色。所有通道都已饱和时，无法还原缺失的纹理。
 - Core Image 以扩展线性 BT.2020 运算，浮点输出关闭钳位。`extendedDynamicRangeAmount = 0` 关闭 RAW 的额外增强，浮点像素仍允许超过 1。[Apple 的 HDR 图像说明](https://developer.apple.com/videos/play/wwdc2023/10181/) 可用于理解扩展亮度、显示余量和处理空间。
