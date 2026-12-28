@@ -22,6 +22,50 @@ final class InspectorTests: XCTestCase {
         XCTAssertTrue(c.sendAction(c.action,to:c.target))
     }
 
+    func testProDecoderMenuFollowsTheCurrentOriginal() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        recipe.develop.ev=0.3
+        recipe.develop.tint=12
+        panel.changed={ recipe=$0 }
+        func popup() -> Popup? {
+            views(panel).compactMap { $0 as? Popup }.first { $0.accessibilityLabel()==L("RAW decoder") }
+        }
+        func pick(_ name:String) throws {
+            let menu=try XCTUnwrap(popup())
+            menu.selectItem(withTitle:name)
+            XCTAssertTrue(menu.sendAction(menu.action,to:menu.target))
+        }
+        var camera=CameraInfo(width:6000,height:4000,temperature:5500,tint:0,baseline:1.8,
+                              camera:"Sigma FP2",recoverySupported:true)
+        camera.decoders=RAWDecoderInfo(make:"Sigma",model:camera.camera,system:"8",
+                                       supported:["8","8.dng","9.dng"],requested:nil)
+        panel.display(recipe,camera)
+        XCTAssertNil(popup())
+        select(panel.modes,1)
+        let automatic=fmt("Auto · %@","8.dng")
+        XCTAssertEqual(popup()?.itemTitles,[automatic,"8","8.dng","9.dng"])
+        XCTAssertEqual(popup()?.titleOfSelectedItem,automatic)
+        try pick("8")
+        XCTAssertEqual(recipe.develop.decoderVersion,"8")
+        XCTAssertEqual(recipe.develop.ev,0.3)
+        XCTAssertEqual(recipe.develop.tint,12)
+        XCTAssertTrue(recipe.develop.recoverHighlights)
+        select(panel.modes,0)
+        XCTAssertNil(popup())
+        select(panel.modes,1)
+        XCTAssertEqual(popup()?.titleOfSelectedItem,"8")
+        try pick(automatic)
+        XCTAssertNil(recipe.develop.decoderVersion)
+        try pick("8.dng")
+        camera.decoders=RAWDecoderInfo(make:"Canon",model:"EOS",system:"8",
+                                       supported:["7","8"],requested:recipe.develop.decoderVersion)
+        panel.display(recipe,camera)
+        XCTAssertEqual(popup()?.itemTitles,[fmt("Auto · %@","8"),"7","8"])
+        XCTAssertEqual(popup()?.indexOfSelectedItem,0)
+    }
+
     func testLensControlsFollowTheCurrentOriginal() async throws {
         _=NSApplication.shared
         let inspector=Inspector()

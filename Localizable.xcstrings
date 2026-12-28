@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "RAW decoder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW decoder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 解码器"
+          }
+        }
+      }
+    },
+    "Auto · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动 · %@"
+          }
+        }
+      }
+    },
     "Lens correction": {
       "extractionState": "manual",
       "localizations": {

@@ -27,6 +27,8 @@
 2. **调色**　调整曝光和白平衡，选一款喜欢的胶片。匹配到镜头时会自动开启[镜头校正](Docs/LensCorrection.md)，Mac 的 Pro 模式可单独开关佳能 Lensfun 配置的畸变校正和暗角补偿。
 3. **导出**　勾选照片，点「导出」。默认导出 3K 的 Apple HDR HEIC，也可以选 Apple HDR JPEG 或 Ultra HDR JPEG。
 
+适马 FP2 默认优先用 `8.dng`。想看看解码器对高光和肤色的影响，可以在 Mac 的 **Pro → 基础调整 → RAW 解码器** 里切换。选「自动」恢复该相机的默认设置。
+
 ## Mac 快捷键
 
 | 操作 | 快捷键 |

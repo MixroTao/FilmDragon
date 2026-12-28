@@ -598,7 +598,11 @@ final class Studio:NSObject,NSWindowDelegate {
                     self.proofHeadroom=pic.fileHeadroom
                     self.decodedHeadroom=pic.hdr.contentHeadroom
                     self.refreshScreen()
-                    if shot.info==nil { shot.info=pic.info; self.inspector.display(self.recipe,pic.info) }
+                    // The decoder owns baseline, as-shot WB, metering and lens support.
+                    // Refresh those controls without rebuilding on each slider drag.
+                    let refresh=shot.info==nil || shot.info?.decoders != pic.info.decoders
+                    shot.info=pic.info
+                    if refresh { self.inspector.display(self.recipe,pic.info) }
                     self.inspector.stats(pic.stats)
                     self.caption.show(shot.url,pic.info.camera+"  ·  "+pic.info.dimensions)
                     self.setPreviewStatus(r,width:pic.hdr.width,height:pic.hdr.height)

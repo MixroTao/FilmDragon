@@ -78,6 +78,7 @@ final class SelectionTests:XCTestCase {
             Shot(dir.appendingPathComponent($0),studio.defaults)
         }
         let a=studio.shots[0]
+        a.develop.decoderVersion="8"
         a.develop.temperature=4290
         a.develop.tint = -16
         a.develop.ev=1.2
@@ -111,6 +112,7 @@ final class SelectionTests:XCTestCase {
         XCTAssertEqual(studio.recipe.output.longEdge,2048)
         XCTAssertEqual(studio.selection,[1,3])
         XCTAssertEqual(studio.exportJobs().count,2)
+        XCTAssertTrue(studio.exportJobs().allSatisfy { $0.recipe.develop.decoderVersion=="8" })
         XCTAssertTrue(studio.outputName.stringValue.contains("Vision3-50D"))
     }
 

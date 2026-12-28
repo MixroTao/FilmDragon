@@ -214,6 +214,15 @@ final class Inspector: Surface {
         num(L("Highlights"),d.highlightEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.highlightEV=$1 }
         num(L("Middle gray"),d.midGrayEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.midGrayEV=$1 }
         num(L("Shadows"),d.shadowEV,Develop.toneRange,2,0.05,unit:"EV") { $0.recipe.develop.shadowEV=$1 }
+        if pro, let versions=camera?.decoders {
+            let choices=versions.supported
+            let index=d.decoderVersion.flatMap { choices.firstIndex(of:$0) }
+            menu(L("RAW decoder"),[fmt("Auto · %@",versions.automatic)]+choices,
+                 index.map { $0+1 } ?? 0,enabled:!choices.isEmpty) { inspector,i in
+                inspector.recipe.develop.decoderVersion=i==0 ? nil:choices[i-1]
+                inspector.update()
+            }
+        }
         if let camera { lensControls(camera.lensSupport,d) }
         guard pro else { return }
         if let camera {
