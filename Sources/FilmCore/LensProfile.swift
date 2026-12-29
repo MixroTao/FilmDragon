@@ -14,6 +14,20 @@ struct LensProfile: Sendable {
     let name: String
     let distortion: Polynomial?
     let shading: Polynomial?
+    private(set) var managedShading = false
+
+    /// Keep the geometry calibration, but never apply a second illumination
+    /// gain to linear pixels that Apple RAW has already compensated.
+    func resolved(for url: URL) -> LensProfile {
+        guard shading != nil, CanonLensMetadata.hasIllumination(url) else { return self }
+        return LensProfile(name:name, distortion:distortion, shading:nil, managedShading:true)
+    }
+
+    var support: LensSupport {
+        if managedShading && distortion == nil { return .managed }
+        return .profile(name:name, distortion:distortion != nil, shading:shading != nil,
+                        managedShading:managedShading)
+    }
 
     struct Entry: Decodable {
         let names: [String]
@@ -117,14 +131,14 @@ struct LensProfile: Sendable {
     }
 }
 
-/// Only one provider is active for an original. Apple's switch is atomic:
-/// it doesn't report which individual aberrations it will correct.
+/// The Apple RAW switch is atomic. A fixed illumination correction may
+/// also coexist with a separately adjustable geometry profile.
 public enum LensSupport: Equatable, Sendable {
     case unavailable
     case apple
     /// The decoder reports correction on but does not support changing it.
     case managed
-    case profile(name:String, distortion:Bool, shading:Bool)
+    case profile(name:String, distortion:Bool, shading:Bool, managedShading:Bool = false)
 
     public var canToggle: Bool {
         switch self {

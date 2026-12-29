@@ -256,7 +256,7 @@ final class Inspector: Surface {
             toggle(title,d.lensCorrection,readout:"Apple") {
                 $0.recipe.develop.lensCorrection=$1; $0.update()
             }
-        case let .profile(name,distortion,shading):
+        case let .profile(name,distortion,shading,managedShading):
             let selected=(distortion && d.correctDistortion) || (shading && d.correctVignetting)
             let enabled=d.lensCorrection && selected
             toggle(title,enabled,readout:"Lensfun",tip:name) { inspector,on in
@@ -273,7 +273,9 @@ final class Inspector: Surface {
                     $0.recipe.develop.correctDistortion=$1; $0.update(true)
                 }
             }
-            if shading {
+            if managedShading {
+                toggle(L("Vignetting correction"),true,enabled:false,readout:L("Managed by OS"),tip:name) { _,_ in }
+            } else if shading {
                 toggle(L("Vignetting correction"),d.correctVignetting,enabled:enabled,tip:name) {
                     $0.recipe.develop.correctVignetting=$1; $0.update(true)
                 }

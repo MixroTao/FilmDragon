@@ -3,8 +3,14 @@
 Mac 和 iPhone 都会为支持的照片默认开启「镜头校正」。切换照片时会重新匹配镜头，复制调色只复制开关。Mac 的 Pro 模式还会显示当前来源和可用的分项。
 
 1. 优先查询 [Apple RAW 的镜头校正支持](https://developer.apple.com/documentation/coreimage/cirawfilter/islenscorrectionsupported)。系统支持时由原生解码器控制，Apple 的开关不提供独立的暗角设置。若系统报告已开启且无法切换，Pro 显示「系统管理」，Basic 隐藏开关。此时保留解码器输出，避免重复校正。
-2. 系统既不支持也未启用校正时，为佳能 CR2、CR3 查找下方的 Lensfun 数据。Pro 模式可分别调整「畸变校正」和「暗角补偿」。这一路径跳过转换的 DNG，以免重复校正。
+2. 系统报告不支持且未开启时，为佳能 CR2、CR3 查找下方的 Lensfun 数据。Pro 模式可以分别操作可用的「畸变校正」和「暗角补偿」。这一路径跳过转换的 DNG，以免重复校正。
 3. 两种方式都不可用时保持原图。Basic 隐藏开关，Pro 显示「未匹配」。
+
+### 部分 CR3 的暗角由系统处理
+
+即使系统的镜头校正开关不可用，Apple RAW 仍可能在解码时读取周边光量曲线。FilmDragon 在匹配到 Lensfun 暗角数据后检查原片的 [CTMD 元数据](https://github.com/ybouane/flashraw/blob/main/docs/design/lens-correction.md#canon)。对于含有效、非平坦的第 14 类周边光量曲线的 CR3，保留 Apple 的暗角处理，Lensfun 只做畸变校正。Pro 里的暗角开关会显示「系统管理」。关闭镜头校正不会撤销解码器已经做过的补偿。
+
+[读取器](../Sources/FilmCore/CanonLensMetadata.swift)只检查单帧照片的元数据轨道、记录长度、采样位置和亮度值。它不改写原片，也不对这条曲线再求一次增益。没有这类记录的旧款 CR3 和 CR2 延续原来的匹配规则。
 
 ## 显影顺序
 

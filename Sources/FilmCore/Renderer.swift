@@ -142,8 +142,9 @@ public final class Renderer {
         info.lensSupport = .native(supported:raw.isLensCorrectionSupported,enabled:raw.isLensCorrectionEnabled)
         if info.lensSupport == .unavailable,
            let profile=LensProfile.match(properties:raw.properties,size:size,extension:url.pathExtension) {
-            info.lensProfile=profile
-            info.lensSupport = .profile(name:profile.name,distortion:profile.distortion != nil,shading:profile.shading != nil)
+            let resolved=profile.resolved(for:url)
+            info.lensProfile=resolved
+            info.lensSupport=resolved.support
         }
         return info
     }
