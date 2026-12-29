@@ -9,7 +9,7 @@
 　　欢迎在 [Issues](https://github.com/MixroTao/FilmDragon/issues) 里反馈 BUG。
 
 <p align="center">
-  <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="134" height="32" alt="下载 Mac 版 DMG"></a>
+  <a href="https://github.com/MixroTao/FilmDragon/releases/latest/download/FilmDragon.dmg"><img src="Docs/Images/download.svg" width="155" height="32" alt="下载 Mac 公证版 DMG"></a>
   &nbsp;
   <a href="Docs/iPhone.md"><img src="Docs/Images/iphone.svg" width="134" height="32" alt="iPhone 安装指南"></a>
 </p>
@@ -18,7 +18,7 @@
 
 ## 安装
 
-- **Mac**　打开 DMG，把 FilmDragon 拖入「应用程序」。需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。1.13.0 使用本地临时签名，尚未通过 Apple 公证。也可下载 [1.12.0 公证版](https://github.com/MixroTao/FilmDragon/releases/download/v1.12.0-build.33-notarized/FilmDragon.dmg)。
+- **Mac**　打开 DMG，把 FilmDragon 拖入「应用程序」。需要 macOS 15 或更新版本，支持 Apple 芯片和 Intel。Mac 版已通过 Apple 公证。
 - **iPhone**　用 Mac 上的 Xcode [编译安装](Docs/iPhone.md)。需要 iOS 18 或更新版本，也可以让 DSH、Codex 之类的一键帮你安装。
 
 ## 从 RAW 到 HDR
