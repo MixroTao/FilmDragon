@@ -4,6 +4,7 @@ FilmDragon 的程序和构建脚本采用 [GNU GPL 第 3 版](../LICENSE)，标�
 
 | 材料 | 许可与来源 | 分发处理 |
 | --- | --- | --- |
+| [压缩 RAF 解包](../Sources/FilmCore/RAFCompression.swift) | 预测和残差解码参考 [LibRaw 的富士解码器](https://github.com/LibRaw/LibRaw/blob/master/src/decoders/fuji_compressed.cpp) | 依 [LGPL 2.1 第 3 条](https://spdx.org/licenses/LGPL-2.1-only.html) 选择 GPL 第 3 版分发 Swift 改写部分。[NOTICE](../Sources/FilmCore/Tables/NOTICE.txt) 保留作者、来源和修改记录。 |
 | 胶片模拟程序 | Andrea Volpato 的 [spektrafilm 参考版本](https://github.com/andreavolpato/spektrafilm/tree/3bb2c2d2801ff68b92019cf1dbcbb133d60832bc) 使用 [GPLv3](https://github.com/andreavolpato/spektrafilm/blob/3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/LICENSE) | FilmDragon 以 Swift 和 Metal 实现显影、光晕和颗粒。保留来源、修改说明和 GPL 全文。 |
 | `Stocks.json`、`Emulsions.json`、`Spectral.rgb16f` | 基于 Andrea Volpato 的胶片配置和光谱数据，沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 保留[上游声明](../Sources/FilmCore/Tables/SPEKTRAFILM_LICENSE.txt)、作者、来源和[改动记录](../Sources/FilmCore/Tables/CHANGELOG.txt)。再分发改编数据时维持相同许可或适用的兼容许可。普通照片无需套用此数据许可。 |
 | `CanonLenses.json` | [Lensfun 镜头数据库](https://github.com/lensfun/lensfun/tree/87f8212fb2378b23f40b02cb9c826894970ebb3a/data/db) 的佳能参数，沿用 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 仅提取数据，保留 [NOTICE](../Sources/FilmCore/Tables/NOTICE.txt) 中的来源、修改记录和许可。 |

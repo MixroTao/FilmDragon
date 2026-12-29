@@ -62,13 +62,14 @@ actor OriginalStore {
             }
             try Task.checkCancellation()
             return try autoreleasepool {
-                guard let source = CameraRAW.source(for: url) else {
+                let source = CameraRAW.source(for: url)
+                guard source != nil || CameraRAW.isRAF(url) else {
                     throw DragonError(L("Choose a ProRAW or camera RAW original."))
                 }
                 let camera = try Renderer.inspect(url)
                 let options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: 176,
                     kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceCreateThumbnailFromImageIfAbsent: true]
-                let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                let thumb = source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
                 return Original(url: url, camera: camera, thumb: thumb)
             }
         } catch {

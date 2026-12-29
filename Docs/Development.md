@@ -18,6 +18,16 @@ swift run -c release DragonCheck
 swift run -c release DragonCheck /path/to/camera.dng
 ```
 
+### 富士 RAF
+
+Mac 和 iPhone 优先用系统直接显影。若系统读到了文件信息却没有生成像素，FilmDragon 会用原始数据和 RAF 类型重试。自动模式也会尝试系统为这张照片列出的其他解码器。若仍然失败，[兼容路径](../Sources/FilmCore/RAFCompression.swift)会在内存里解开单帧 X-Trans 无损或有损压缩的传感器数据，再交给 Core Image 显影。原片保持不变。系统仍需支持这台相机的未压缩 RAF。
+
+在能直读样片的 Mac 上，可用下列命令模拟系统无法交出像素的情况，逐像素比较正常路径和解包路径。样片放在仓库外。
+
+```sh
+FILMDRAGON_TEST_RAF=/path/to/compressed.RAF swift test -c release --filter RAFCompressionTests
+```
+
 ## 打包
 
 | 平台 | 命令 | 产物 | 构建记录 |

@@ -7,6 +7,7 @@ import simd
 import UniformTypeIdentifiers
 
 public enum CameraRAW {
+    static let rafSignature = Data("FUJIFILMCCD-RAW ".utf8)
     public static let rafIdentifier="com.fuji.raw-image"
     public static let importTypes: [UTType] = [.rawImage, UTType(rafIdentifier) ?? UTType(importedAs:rafIdentifier,conformingTo:.rawImage)]
 
@@ -25,20 +26,93 @@ public enum CameraRAW {
 
     // CIRAWFilter can also open rendered images with a misleading RAW extension.
     public static func source(for url: URL) -> CGImageSource? {
+        try? validatedSource(for: url)
+    }
+
+    private static func validatedSource(for url: URL) throws -> CGImageSource? {
         guard accepts(url) else { return nil }
         if isRAF(url) {
             // Check the container before passing a type hint. A JPEG renamed
             // to .RAF must never enter development as an original.
             guard let file=try? FileHandle(forReadingFrom:url) else { return nil }
             defer { try? file.close() }
-            let signature=Data("FUJIFILMCCD-RAW ".utf8)
-            guard (try? file.read(upToCount:signature.count)) == signature else { return nil }
+            guard let header = try file.read(upToCount: 116), header.starts(with: rafSignature) else { return nil }
+            // A truncated copy may still have a complete embedded thumbnail.
+            // Check the declared sensor length before asking Image I/O for pixels.
+            guard header.count == 116 else { throw incompleteRAF }
+            let start = header[100..<104].reduce(0) { ($0 << 8) | Int($1) }
+            let length = header[104..<108].reduce(0) { ($0 << 8) | Int($1) }
+            if let size = try? file.seekToEnd(), start + length > size { throw incompleteRAF }
         }
         let options = isRAF(url) ? [kCGImageSourceTypeIdentifierHint:rafIdentifier] as CFDictionary : nil
         guard let source=CGImageSourceCreateWithURL(url as CFURL,options),
               let id=CGImageSourceGetType(source) as String?,
               preferredIdentifier([id]) != nil, CGImageSourceGetCount(source)>0 else { return nil }
         return source
+    }
+
+    enum Input: String { case file, hinted, expanded }
+    enum PixelFailure: Error { case missing, empty, render(Error) }
+    private static var incompleteRAF: DragonError {
+        DragonError("Incomplete RAF. Copy the original file from the camera again.")
+    }
+
+    // Core Image can return a valid filter for an unsupported RAF and only
+    // fail at outputImage or lazy evaluation. Keep the pixel read inside the
+    // retry boundary. Never retry app processing or allocation failures here.
+    static func read<T>(_ url: URL, decoderVersion: String?,
+                        using consume: (CIRAWFilter, Input) throws -> T) throws -> T {
+        let raf = isRAF(url) && accepts(url)
+        let identified = try validatedSource(for: url) != nil
+        var lastFailure: PixelFailure?
+        func attempt(_ input: Input, _ make: () -> CIRAWFilter?) throws -> T? {
+            try autoreleasepool {
+                guard let raw = make() else { return nil }
+                func readPixels(_ filter: CIRAWFilter) throws -> T? {
+                    if raf {
+                        let size = filter.nativeSize
+                        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
+                    }
+                    do { return try consume(filter, input) }
+                    catch let failure as PixelFailure { lastFailure = failure; return nil }
+                }
+                if let result = try readPixels(raw) { return result }
+                // Honour a supported manual choice in Pro. For Auto, use a
+                // fresh filter for each other version advertised for this file.
+                if input != .file, !raw.supportedDecoderVersions.contains(where: { $0.rawValue == decoderVersion }) {
+                    for version in raw.supportedDecoderVersions.reversed() where version != raw.decoderVersion {
+                        guard let other = make() else { continue }
+                        other.decoderVersion = version
+                        if let result = try readPixels(other) { return result }
+                    }
+                }
+                return nil
+            }
+        }
+        if identified, let output = try attempt(.file, { CIRAWFilter(imageURL: url) }) { return output }
+        if raf, let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.starts(with: rafSignature) {
+            if identified, let output = try attempt(.hinted, {
+                CIRAWFilter(imageData: data, identifierHint: rafIdentifier)
+            }) { return output }
+            if let unpacked = RAFCompression(data)?.expanded(),
+               let output = try attempt(.expanded, {
+                   CIRAWFilter(imageData: unpacked, identifierHint: rafIdentifier)
+               }) { return output }
+            if data.count >= 148 {
+                if case .render(let error) = lastFailure { throw error }
+                let model = String(decoding: data[28..<60].prefix(while: { (32...126).contains($0) }), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespaces)
+                let message = DragonError("Cannot develop this RAF. Try a system update or convert the original to lossless DNG.")
+                if !model.isEmpty { throw DragonError(model + " · " + message.localizedDescription) }
+                throw message
+            }
+        }
+        switch lastFailure {
+        case .missing: throw DragonError("No RAW pixels. Check support for this camera and decoder.")
+        case .empty: throw DragonError("The RAW decoder returned an empty frame. Check Metal and camera support.")
+        case .render(let error): throw error
+        case nil: throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
+        }
     }
 }
 
@@ -102,19 +176,10 @@ public final class Renderer {
     public var deviceName: String { gpu.device.name }
     public init() throws { gpu = try GPU() }
 
-    private static func filter(_ url: URL) throws -> CIRAWFilter {
-        if CameraRAW.source(for:url) != nil {
-            if let raw=CIRAWFilter(imageURL:url) { return raw }
-            // File providers can lose the UTI. Retry the original RAF bytes
-            // with the explicit decoder hint, never the embedded preview.
-            if CameraRAW.isRAF(url), let data=try? Data(contentsOf:url,options:.mappedIfSafe),
-               let raw=CIRAWFilter(imageData:data,identifierHint:CameraRAW.rafIdentifier) { return raw }
-        }
-        throw DragonError("Cannot decode RAW. Check the camera model, compression and file integrity.")
-    }
-
     public static func inspect(_ url: URL, decoderVersion: String? = nil) throws -> CameraInfo {
-        try metadata(filter(url),url,decoderVersion)
+        try CameraRAW.read(url, decoderVersion: decoderVersion) { raw, _ in
+            metadata(raw,url,decoderVersion)
+        }
     }
 
     private static func metadata(_ raw: CIRAWFilter, _ url: URL, _ requested:String?) -> CameraInfo {
@@ -149,7 +214,13 @@ public final class Renderer {
     }
 
     public func decode(_ url: URL, develop d: Develop, maxEdge: Int? = nil) throws -> RawFrame {
-        let raw = try Self.filter(url)
+        try CameraRAW.read(url, decoderVersion: d.decoderVersion) { raw, input in
+            try decode(raw, input: input, url: url, develop: d, maxEdge: maxEdge)
+        }
+    }
+
+    func decode(_ raw: CIRAWFilter, input: CameraRAW.Input, url: URL,
+                develop d: Develop, maxEdge: Int?) throws -> RawFrame {
         var camera=Self.metadata(raw,url,d.decoderVersion)
         raw.exposure=0
         raw.boostAmount=0
@@ -160,7 +231,7 @@ public final class Renderer {
         if raw.isLocalToneMapSupported { raw.localToneMapAmount=0 }
         if raw.isContrastSupported { raw.contrastAmount=0 }
         // Meter the original as-shot rendering, independent of edits and output size.
-        let reading=meter.estimate(url,raw:raw,context:gpu.context,lens:camera.lensProfile)
+        let reading=meter.estimate(url,input:input,raw:raw,context:gpu.context,lens:camera.lensProfile)
         camera.previewEV=reading.ev
         if let reduction=reading.lightReduction, var profile=camera.lensProfile {
             profile.lightReduction=reduction
@@ -179,9 +250,9 @@ public final class Renderer {
         }
         if let t=d.temperature { raw.neutralTemperature=t }
         if let t=d.tint { raw.neutralTint=t }
-        guard let image = raw.outputImage else { throw DragonError("No RAW pixels. Check support for this camera and decoder.") }
+        guard let image = raw.outputImage, !image.extent.isEmpty else { throw CameraRAW.PixelFailure.missing }
         let rect = image.extent.integral
-        guard !rect.isEmpty, rect.width<=65535, rect.height<=65535 else { throw DragonError("Unsupported image size.") }
+        guard rect.width<=65535, rect.height<=65535 else { throw DragonError("Unsupported image size.") }
         let w=Int(rect.width), h=Int(rect.height)
         let result = try gpu.buffer(w*h*8)
         let target = CIRenderDestination(bitmapData:result.contents(),width:w,height:h,bytesPerRow:w*8,format:.RGBAh)
@@ -189,10 +260,12 @@ public final class Renderer {
         target.isFlipped=true
         target.isClamped=false
         target.alphaMode = .premultiplied
-        let task = try gpu.context.startTask(toRender:image,from:rect,to:target,at:.zero)
-        _ = try task.waitUntilCompleted()
+        do {
+            let task = try gpu.context.startTask(toRender:image,from:rect,to:target,at:.zero)
+            _ = try task.waitUntilCompleted()
+        } catch { throw CameraRAW.PixelFailure.render(error) }
         let center=result.contents().assumingMemoryBound(to:HalfPixel.self)[(h/2)*w+w/2]
-        guard center.w > 0, HalfBits.read(center.x).isFinite else { throw DragonError("The RAW decoder returned an empty frame. Check Metal and camera support.") }
+        guard center.w > 0, HalfBits.read(center.x).isFinite else { throw CameraRAW.PixelFailure.empty }
         // Baseline is already present in the linear pixels. Only remove it
         // for the clipping estimate, never for the actual image.
         let white:Float? = camera.recoverySupported && d.recoverHighlights ? exp2f(raw.baselineExposure):nil
@@ -360,9 +433,9 @@ private final class PreviewMeter {
     private let cache=NSCache<NSString,Reading>()
     init() { cache.countLimit=256 }
 
-    func estimate(_ url:URL, raw:CIRAWFilter, context:CIContext, lens:LensProfile?) -> Reading {
+    func estimate(_ url:URL, input:CameraRAW.Input, raw:CIRAWFilter, context:CIContext, lens:LensProfile?) -> Reading {
         let stamp=try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
-        let key="\(raw.decoderVersion.rawValue):\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
+        let key="\(input.rawValue):\(raw.decoderVersion.rawValue):\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
         if let value=cache.object(forKey:key) { return value }
         let reading=measure(url,raw:raw,context:context,lens:lens) ?? Reading()
         cache.setObject(reading,forKey:key)

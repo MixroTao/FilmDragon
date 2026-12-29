@@ -50,3 +50,14 @@ https://creativecommons.org/licenses/by-sa/3.0/
 Adapted by FilmDragon on 2026-12-28. Selected Canon rectilinear profiles,
 converted distortion and far-focus shading coefficients to JSON, omitted
 other calibration types. This data file retains the same license.
+
+Fujifilm compressed RAF decoding
+Copyright (C) 2016-2019 Alexey Danilchenko
+Copyright (C) 2016-2026 LibRaw LLC
+Adapted to LibRaw by Alex Tutubalin
+https://github.com/LibRaw/LibRaw/blob/master/src/decoders/fuji_compressed.cpp
+Upstream Git blob 87343a92170dd8cad1769846b222fa2e5430d619
+FilmDragon, 2026-12-29. Reworked the predictor and entropy decoding in
+Swift, added bounds checks, parallel strips and an in-memory X-Trans RAF
+writer. This adaptation is distributed under the GNU General Public
+License version 3 only, using the option in LGPL 2.1 section 3.

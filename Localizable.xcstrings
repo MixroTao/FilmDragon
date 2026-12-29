@@ -3299,6 +3299,40 @@
         }
       }
     },
+    "Cannot develop this RAF. Try a system update or convert the original to lossless DNG.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot develop this RAF. Try a system update or convert the original to lossless DNG."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解码这张 RAF。请尝试更新系统，或将原片转换为无损 DNG。"
+          }
+        }
+      }
+    },
+    "Incomplete RAF. Copy the original file from the camera again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incomplete RAF. Copy the original file from the camera again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAF 文件不完整，请从相机重新拷贝原片。"
+          }
+        }
+      }
+    },
     "No RAW pixels. Check support for this camera and decoder.": {
       "extractionState": "manual",
       "localizations": {
