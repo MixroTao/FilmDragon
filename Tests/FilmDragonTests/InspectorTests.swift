@@ -66,6 +66,36 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(popup()?.indexOfSelectedItem,0)
     }
 
+    func testCR3PeripheralMatchIsIndependentOfExposureAndWarp() async throws {
+        _=NSApplication.shared
+        let panel=Inspector()
+        var recipe=Recipe()
+        panel.changed={ recipe=$0 }
+        let field=CanonLensMetadata.Curve(points:[[0,1],[4300,0.25]])
+        let geo=CanonLensMetadata.Curve(points:[[0,1],[4300,0.95]])
+        let lens=LensProfile(name:"Test lens",distortion:nil,shading:nil,managedShading:true,
+                             embeddedWarp:.init(geo,halfDiagonal:3786,shortSide:2100),
+                             peripheralLight:.init(field,crop:1),lightReduction:0.5)
+        var camera=CameraInfo(width:6000,height:4000,temperature:5500,tint:0,baseline:0,
+                              camera:"Test",recoverySupported:true)
+        camera.lensProfile=lens
+        camera.lensSupport=lens.support
+        XCTAssertEqual(camera.lensSource,"CR3")
+        panel.display(recipe,camera)
+        XCTAssertNil(switches(panel,"Match peripheral brightness"))
+        select(panel.modes,1)
+        XCTAssertNil(switches(panel,"Vignetting correction"))
+        try flip(panel,"Match peripheral brightness")
+        XCTAssertFalse(recipe.develop.correctVignetting)
+        XCTAssertTrue(recipe.develop.correctDistortion)
+        XCTAssertTrue(recipe.develop.matchPreview)
+        camera.lensProfile?.lightReduction=nil
+        camera.lensSupport=try XCTUnwrap(camera.lensProfile?.support)
+        panel.display(recipe,camera)
+        XCTAssertNil(switches(panel,"Match peripheral brightness"))
+        XCTAssertEqual(switches(panel,"Vignetting correction")?.isEnabled,false)
+    }
+
     func testLensControlsFollowTheCurrentOriginal() async throws {
         _=NSApplication.shared
         let inspector=Inspector()

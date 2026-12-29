@@ -276,7 +276,8 @@ final class Inspector: Surface {
             if managedShading {
                 toggle(L("Vignetting correction"),true,enabled:false,readout:L("Managed by OS"),tip:name) { _,_ in }
             } else if shading {
-                toggle(L("Vignetting correction"),d.correctVignetting,enabled:enabled,tip:name) {
+                let label=camera.matchesPeripheralLight ? L("Match peripheral brightness") : L("Vignetting correction")
+                toggle(label,d.correctVignetting,enabled:enabled,tip:name) {
                     $0.recipe.develop.correctVignetting=$1; $0.update(true)
                 }
             }

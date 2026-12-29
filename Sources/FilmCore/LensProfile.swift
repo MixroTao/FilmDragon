@@ -16,12 +16,14 @@ struct LensProfile: Sendable {
     let shading: Polynomial?
     private(set) var managedShading = false
     private(set) var embeddedWarp: CanonLensMetadata.Warp?
+    private(set) var peripheralLight: PeripheralLight?
+    var lightReduction: Float?
 
     var support: LensSupport {
         let canWarp = embeddedWarp != nil || distortion != nil
         if managedShading && !canWarp { return .managed }
-        return .profile(name:name, distortion:canWarp, shading:shading != nil,
-                        managedShading:managedShading)
+        return .profile(name:name, distortion:canWarp, shading:shading != nil || lightReduction != nil,
+                        managedShading:managedShading && lightReduction == nil)
     }
 
     struct Entry: Decodable {
@@ -103,7 +105,8 @@ struct LensProfile: Sendable {
         return LensProfile(name:fallback?.name ?? labels.first ?? "Canon",
                            distortion:warp == nil ? fallback?.distortion : nil,
                            shading:managed ? nil : fallback?.shading, managedShading:managed,
-                           embeddedWarp:warp)
+                           embeddedWarp:warp,
+                           peripheralLight:record.illumination.flatMap { PeripheralLight($0,crop:crop) })
     }
 
     static func match(name:String,crop:Float,focal:Float,aperture:Float?) -> LensProfile? {
@@ -174,7 +177,8 @@ extension LensProfile {
         let warp=d.correctDistortion ? distortion:nil
         let embedded=d.correctDistortion ? embeddedWarp:nil
         let light=d.correctVignetting ? shading:nil
-        guard embedded != nil || warp != nil || light != nil else { return nil }
+        let reduction=d.correctVignetting ? lightReduction:nil
+        guard embedded != nil || warp != nil || light != nil || reduction != nil else { return nil }
         let w=Float(width), h=Float(height)
         let halfDiagonal=hypot(w,h)*0.5
         let norm=(warp?.coverage ?? 0)*hypot(Float(1.5),1)/halfDiagonal
@@ -184,12 +188,13 @@ extension LensProfile {
                 SIMD4(light?.coefficients ?? .zero,(light?.coverage ?? 0)/halfDiagonal),.zero]
         // Uniform lookup keeps the Metal constants below setBytes' 4 KiB
         // limit. Pixels are still sampled just once, in scene-linear light.
-        if let embedded {
+        if embedded != nil || reduction != nil {
             let steps=192
-            p[3]=[1/halfDiagonal,Float(steps),1,0]
+            p[3]=[1/halfDiagonal,Float(steps),embedded == nil ? 0:1,reduction == nil ? 0:1]
             for i in 0...steps {
                 let radius=Float(i)/Float(steps)
-                p.append([embedded.factor(at:radius),0,0,0])
+                let inverseGain=exp2f((peripheralLight?.gainEV(radius) ?? 0)*(reduction ?? 0))
+                p.append([embedded?.factor(at:radius) ?? 1,inverseGain,0,0])
             }
         }
         return p

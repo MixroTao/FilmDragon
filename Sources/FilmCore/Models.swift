@@ -235,6 +235,7 @@ public struct CameraInfo: Sendable {
     public internal(set) var decoders: RAWDecoderInfo?
     public internal(set) var lensSupport: LensSupport = .unavailable
     var lensProfile: LensProfile?
+    public var matchesPeripheralLight: Bool { lensProfile?.lightReduction != nil }
     public var lensSource: String {
         guard let lensProfile else { return "Apple" }
         if lensProfile.embeddedWarp == nil { return "Lensfun" }

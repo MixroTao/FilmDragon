@@ -69,6 +69,23 @@
         }
       }
     },
+    "Match peripheral brightness": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match peripheral brightness"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配周边亮度"
+          }
+        }
+      }
+    },
     "Vignetting correction": {
       "extractionState": "manual",
       "localizations": {

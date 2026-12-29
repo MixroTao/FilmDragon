@@ -600,7 +600,8 @@ final class Studio:NSObject,NSWindowDelegate {
                     self.refreshScreen()
                     // The decoder owns baseline, as-shot WB, metering and lens support.
                     // Refresh those controls without rebuilding on each slider drag.
-                    let refresh=shot.info==nil || shot.info?.decoders != pic.info.decoders
+                    let refresh=shot.info==nil || shot.info?.decoders != pic.info.decoders ||
+                        shot.info?.lensSupport != pic.info.lensSupport
                     shot.info=pic.info
                     if refresh { self.inspector.display(self.recipe,pic.info) }
                     self.inspector.stats(pic.stats)

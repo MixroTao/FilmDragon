@@ -160,7 +160,13 @@ public final class Renderer {
         if raw.isLocalToneMapSupported { raw.localToneMapAmount=0 }
         if raw.isContrastSupported { raw.contrastAmount=0 }
         // Meter the original as-shot rendering, independent of edits and output size.
-        camera.previewEV=meter.estimate(url,raw:raw,context:gpu.context)
+        let reading=meter.estimate(url,raw:raw,context:gpu.context,lens:camera.lensProfile)
+        camera.previewEV=reading.ev
+        if let reduction=reading.lightReduction, var profile=camera.lensProfile {
+            profile.lightReduction=reduction
+            camera.lensProfile=profile
+            camera.lensSupport=profile.support
+        }
         if let maxEdge {
             let size = raw.nativeSize
             raw.scaleFactor = min(1,Float(maxEdge)/Float(max(size.width,size.height)))
@@ -340,22 +346,30 @@ public final class Renderer {
     }
 }
 
-/// Compare corresponding midtones against the embedded, display-referred
-/// preview. Only the median stop difference leaves this measurement pass.
+/// Cache only the global EV and, for eligible CR3 files, the independently
+/// estimated peripheral adjustment. Never retain or composite preview pixels.
 private final class PreviewMeter {
-    private let cache=NSCache<NSString,NSNumber>()
+    final class Reading {
+        let ev:Float?
+        let lightReduction:Float?
+        init(ev:Float?=nil, lightReduction:Float?=nil) {
+            self.ev=ev
+            self.lightReduction=lightReduction
+        }
+    }
+    private let cache=NSCache<NSString,Reading>()
     init() { cache.countLimit=256 }
 
-    func estimate(_ url:URL, raw:CIRAWFilter, context:CIContext) -> Float? {
+    func estimate(_ url:URL, raw:CIRAWFilter, context:CIContext, lens:LensProfile?) -> Reading {
         let stamp=try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
         let key="\(raw.decoderVersion.rawValue):\(stamp?.timeIntervalSinceReferenceDate ?? 0):\(url.path)" as NSString
-        if let value=cache.object(forKey:key)?.floatValue { return value.isFinite ? value:nil }
-        let ev=measure(url,raw:raw,context:context)
-        cache.setObject(NSNumber(value:ev ?? Float.nan),forKey:key)
-        return ev
+        if let value=cache.object(forKey:key) { return value }
+        let reading=measure(url,raw:raw,context:context,lens:lens) ?? Reading()
+        cache.setObject(reading,forKey:key)
+        return reading
     }
 
-    private func measure(_ url:URL, raw:CIRAWFilter, context:CIContext) -> Float? {
+    private func measure(_ url:URL, raw:CIRAWFilter, context:CIContext, lens:LensProfile?) -> Reading? {
         // Never synthesize a reference from the RAW when the camera supplied none.
         let options:[CFString:Any]=[kCGImageSourceThumbnailMaxPixelSize:512,
             kCGImageSourceCreateThumbnailWithTransform:true,
@@ -370,8 +384,7 @@ private final class PreviewMeter {
         let preview=CIImage(cgImage:thumb,options:[.toneMapHDRtoSDR:false])
         let aspect=scene.extent.width/scene.extent.height
         guard aspect.isFinite, abs(aspect*CGFloat(thumb.height)/CGFloat(thumb.width)-1)<0.025 else { return nil }
-        let width=128, height=96
-        func samples(_ image:CIImage) -> [SIMD4<Float>] {
+        func samples(_ image:CIImage, _ width:Int, _ height:Int) -> [SIMD4<Float>] {
             let r=image.extent
             let local=image.transformed(by:.init(translationX:-r.minX,y:-r.minY))
             let reduced=local.transformed(by:.init(scaleX:CGFloat(width)/r.width,y:CGFloat(height)/r.height),
@@ -381,9 +394,19 @@ private final class PreviewMeter {
                            bounds:CGRect(x:0,y:0,width:width,height:height),format:.RGBAf,colorSpace:GPU.space)
             return pixels
         }
+        // The radial comparison needs the geometry of the as-shot preview,
+        // independent of both the user's switches and the global EV meter.
+        var reduction:Float?
+        if let field=lens?.peripheralLight, let warp=lens?.embeddedWarp,
+           (96...640).contains(scene.extent.width), (96...640).contains(scene.extent.height) {
+            let w=Int(scene.extent.width.rounded()), h=Int(scene.extent.height.rounded())
+            reduction=field.estimate(scene:samples(scene,w,h),preview:samples(preview,w,h),
+                                     width:w,height:h,warp:warp)
+        }
+        let width=128, height=96
         let luma=SIMD4<Float>(0.26270021,0.67799807,0.05930172,0)
         var stops=[Float]()
-        for (a,b) in zip(samples(scene),samples(preview)) {
+        for (a,b) in zip(samples(scene,width,height),samples(preview,width,height)) {
             let linear=dot(a,luma), display=dot(b,luma)
             // Reject deep noise, clipped JPEG channels and strongly colored lights.
             guard linear>0.002, linear.isFinite, display>0.025, display<0.65,
@@ -393,10 +416,10 @@ private final class PreviewMeter {
             let target=powf((code+0.099)/1.099,1/0.45)/(59.5208*ColorMath.sceneWhite)
             stops.append(log2f(target/linear))
         }
-        guard stops.count>=width*height/100 else { return nil }
+        guard stops.count>=width*height/100 else { return Reading(lightReduction:reduction) }
         stops.sort()
         let n=stops.count
-        guard stops[n*3/4]-stops[n/4]<1 else { return nil }
-        return min(2,max(-2,stops[n/2]))
+        guard stops[n*3/4]-stops[n/4]<1 else { return Reading(lightReduction:reduction) }
+        return Reading(ev:min(2,max(-2,stops[n/2])),lightReduction:reduction)
     }
 }

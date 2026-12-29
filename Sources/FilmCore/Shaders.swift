@@ -275,6 +275,9 @@ enum Shaders {
         float4 v=p[2];
         float r2=dot(pos,pos)*v.w*v.w;
         float transmission=clamp(1.f+r2*(v.x+r2*(v.y+r2*v.z)),.25f,1.f);
+        // Reduce only the measured excess in the native peripheral lift.
+        // Keep its reciprocal for the pre-correction clipping test below.
+        if(p[3].w>0.f) transmission=lensLookup(p,length(pos)).y;
         // The spare component of the opaque RAW holds inverse gain (normally 1).
         // Shading correction must not count as additional sensor exposure.
         dst[i]=half4(half3(clamp(color/transmission,-65504.f,65504.f)),half(transmission));

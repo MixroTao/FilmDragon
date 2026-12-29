@@ -24,7 +24,7 @@
 ## 从 RAW 到 HDR
 
 1. **导入**　把相机 RAW 拖进 Mac 窗口，或在 iPhone 上点 **＋**，从相册或文件里选一张 RAW。支持 Apple ProRAW、DNG、富士 RAF、佳能 CR3、索尼 ARW、尼康 NEF 等格式。具体机型和压缩方式取决于系统的 RAW 解码支持。
-2. **调色**　调整曝光和白平衡，选一款喜欢的胶片。匹配到镜头时会自动开启[镜头校正](Docs/LensCorrection.md)，Mac 的 Pro 模式可单独开关佳能 Lensfun 配置的畸变校正和暗角补偿。
+2. **调色**　调整曝光和白平衡，选一款喜欢的胶片。匹配到镜头时会自动开启[镜头校正](Docs/LensCorrection.md)，部分佳能 CR3 可直接用机内曲线。Mac 的 Pro 模式可分别控制畸变和周边亮度。
 3. **导出**　勾选照片，点「导出」。默认导出 3K 的 Apple HDR HEIC，也可以选 Apple HDR JPEG 或 Ultra HDR JPEG。
 
 适马 FP2 默认优先用 `8.dng`。想看看解码器对高光和肤色的影响，可以在 Mac 的 **Pro → 基础调整 → RAW 解码器** 里切换。选「自动」恢复该相机的默认设置。
