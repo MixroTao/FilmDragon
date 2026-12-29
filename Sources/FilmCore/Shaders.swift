@@ -247,6 +247,12 @@ enum Shaders {
         return clamp(value,low,high);
     }
 
+    inline float4 lensLookup(constant float4* p, float radius) {
+        float u=min(radius*p[3].x,1.f)*p[3].y;
+        uint j=min(uint(u),uint(p[3].y)-1);
+        return mix(p[4+j],p[5+j],u-float(j));
+    }
+
     kernel void lensCorrection(device const half4* src [[buffer(0)]],
                                device half4* dst [[buffer(1)]],
                                constant float4* p [[buffer(2)]],
@@ -255,7 +261,10 @@ enum Shaders {
         float2 center=(p[0].xy-1.f)*.5f;
         float2 pos=float2(i%uint(size.x),i/uint(size.x))-center;
         float3 color;
-        if(p[0].w>0.f) {
+        if(p[3].z>0.f) {
+            pos*=lensLookup(p,length(pos)).x;
+            color=lensSample(src,size,center+pos);
+        } else if(p[0].w>0.f) {
             pos*=p[0].z;
             float r=length(pos)*p[0].w;
             float4 k=p[1];

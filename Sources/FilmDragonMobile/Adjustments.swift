@@ -273,8 +273,8 @@ final class Adjustments: UIView {
             slider(L("Highlights"), d.highlightEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.highlightEV = $1 }
             slider(L("Middle gray"), d.midGrayEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.midGrayEV = $1 }
             slider(L("Shadows"), d.shadowEV, Develop.toneRange, 0.05, 2, "EV") { $0.develop.shadowEV = $1 }
-            if let support = editor.camera?.lensSupport, support.canToggle {
-                toggle(L("Lens correction"), d.lensCorrection, id: "raw.lens", hint: support == .apple ? "Apple" : "Lensfun") {
+            if let camera = editor.camera, camera.lensSupport.canToggle {
+                toggle(L("Lens correction"), d.lensCorrection, id: "raw.lens", hint: camera.lensSource) {
                     $0.develop.lensCorrection = $1
                 }
             }

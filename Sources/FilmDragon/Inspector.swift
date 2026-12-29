@@ -223,7 +223,7 @@ final class Inspector: Surface {
                 inspector.update()
             }
         }
-        if let camera { lensControls(camera.lensSupport,d) }
+        if let camera { lensControls(camera,d) }
         guard pro else { return }
         if let camera {
             toggle(L("Camera baseline"),d.useBaseline,readout:String(format:"%+.2f EV",camera.baseline)) {
@@ -245,9 +245,9 @@ final class Inspector: Surface {
         }
     }
 
-    private func lensControls(_ support:LensSupport,_ d:Develop) {
+    private func lensControls(_ camera:CameraInfo,_ d:Develop) {
         let title=L("Lens correction")
-        switch support {
+        switch camera.lensSupport {
         case .unavailable:
             if pro { toggle(title,false,enabled:false,readout:L("No match")) { _,_ in } }
         case .managed:
@@ -259,7 +259,7 @@ final class Inspector: Surface {
         case let .profile(name,distortion,shading,managedShading):
             let selected=(distortion && d.correctDistortion) || (shading && d.correctVignetting)
             let enabled=d.lensCorrection && selected
-            toggle(title,enabled,readout:"Lensfun",tip:name) { inspector,on in
+            toggle(title,enabled,readout:camera.lensSource,tip:name) { inspector,on in
                 inspector.recipe.develop.lensCorrection=on
                 if on && !selected {
                     if distortion { inspector.recipe.develop.correctDistortion=true }

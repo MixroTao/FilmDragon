@@ -15,17 +15,12 @@ struct LensProfile: Sendable {
     let distortion: Polynomial?
     let shading: Polynomial?
     private(set) var managedShading = false
-
-    /// Keep the geometry calibration, but never apply a second illumination
-    /// gain to linear pixels that Apple RAW has already compensated.
-    func resolved(for url: URL) -> LensProfile {
-        guard shading != nil, CanonLensMetadata.hasIllumination(url) else { return self }
-        return LensProfile(name:name, distortion:distortion, shading:nil, managedShading:true)
-    }
+    private(set) var embeddedWarp: CanonLensMetadata.Warp?
 
     var support: LensSupport {
-        if managedShading && distortion == nil { return .managed }
-        return .profile(name:name, distortion:distortion != nil, shading:shading != nil,
+        let canWarp = embeddedWarp != nil || distortion != nil
+        if managedShading && !canWarp { return .managed }
+        return .profile(name:name, distortion:canWarp, shading:shading != nil,
                         managedShading:managedShading)
     }
 
@@ -62,7 +57,7 @@ struct LensProfile: Sendable {
         return result.mapValues { $0.sorted { $0.crop > $1.crop } }
     }()
 
-    static func match(properties:[AnyHashable:Any], size:CGSize, extension ext:String) -> LensProfile? {
+    static func match(properties:[AnyHashable:Any], size:CGSize, extension ext:String, url:URL? = nil) -> LensProfile? {
         // Restrict vendor profiles to original Canon containers. A converted
         // DNG may have applied geometric opcodes before reaching this point.
         guard ["cr2","cr3"].contains(ext.lowercased()),
@@ -74,9 +69,7 @@ struct LensProfile: Sendable {
         let names=[exif[kCGImagePropertyExifLensModel as String],aux?[kCGImagePropertyExifAuxLensModel as String],
                    canon?[kCGImagePropertyMakerCanonLensModel as String]]
         func number(_ id:CFString) -> Float? { (exif[id as String] as? NSNumber)?.floatValue }
-        guard let name=names.compactMap({$0 as? String}).first(where:{index[key($0)] != nil}),
-              let focal=number(kCGImagePropertyExifFocalLength),
-              let resolution=number(kCGImagePropertyExifFocalPlaneXResolution), resolution>0,
+        guard let resolution=number(kCGImagePropertyExifFocalPlaneXResolution), resolution>0,
               let unit=number(kCGImagePropertyExifFocalPlaneResolutionUnit) else { return nil }
         let mm:Float
         switch unit {
@@ -91,7 +84,26 @@ struct LensProfile: Sendable {
         let width=Float(max(size.width,size.height)), height=Float(min(size.width,size.height))
         guard height>0, abs(width/height-1.5)<0.04 else { return nil }
         let crop=36*resolution/(width*mm)
-        return match(name:name,crop:crop,focal:focal,aperture:number(kCGImagePropertyExifFNumber))
+        guard (0.95...1.72).contains(crop) else { return nil }
+        let labels=names.compactMap { $0 as? String }
+        var fallback: LensProfile?
+        if let name=labels.first(where:{index[key($0)] != nil}),
+           let focal=number(kCGImagePropertyExifFocalLength) {
+            fallback=match(name:name,crop:crop,focal:focal,aperture:number(kCGImagePropertyExifFNumber))
+        }
+        guard ext.lowercased()=="cr3", let url, let record=CanonLensMetadata.read(url) else { return fallback }
+        // CTMD radii are in 1/175 mm. Keep the physical size across preview
+        // decodes, orientation changes and in-camera sensor crops.
+        let units=175*mm/resolution
+        let warp=record.distortion.flatMap {
+            CanonLensMetadata.Warp($0,halfDiagonal:hypot(width,height)*0.5*units,shortSide:height*0.5*units)
+        }
+        guard warp != nil || fallback != nil else { return nil }
+        let managed=record.illumination != nil
+        return LensProfile(name:fallback?.name ?? labels.first ?? "Canon",
+                           distortion:warp == nil ? fallback?.distortion : nil,
+                           shading:managed ? nil : fallback?.shading, managedShading:managed,
+                           embeddedWarp:warp)
     }
 
     static func match(name:String,crop:Float,focal:Float,aperture:Float?) -> LensProfile? {
@@ -160,15 +172,27 @@ extension LensProfile {
     func parameters(width:Int,height:Int,develop d:Develop) -> [SIMD4<Float>]? {
         guard d.lensCorrection else { return nil }
         let warp=d.correctDistortion ? distortion:nil
+        let embedded=d.correctDistortion ? embeddedWarp:nil
         let light=d.correctVignetting ? shading:nil
-        guard warp != nil || light != nil else { return nil }
+        guard embedded != nil || warp != nil || light != nil else { return nil }
         let w=Float(width), h=Float(height)
         let halfDiagonal=hypot(w,h)*0.5
         let norm=(warp?.coverage ?? 0)*hypot(Float(1.5),1)/halfDiagonal
         let coeff=warp?.coefficients ?? .zero
         let scale=Self.inscribedScale(width:w,height:h,norm:norm,coeff:coeff)
-        return [[w,h,scale,norm],SIMD4(coeff,1-coeff.sum()),
-                SIMD4(light?.coefficients ?? .zero,(light?.coverage ?? 0)/halfDiagonal)]
+        var p:[SIMD4<Float>] = [[w,h,scale,norm],SIMD4(coeff,1-coeff.sum()),
+                SIMD4(light?.coefficients ?? .zero,(light?.coverage ?? 0)/halfDiagonal),.zero]
+        // Uniform lookup keeps the Metal constants below setBytes' 4 KiB
+        // limit. Pixels are still sampled just once, in scene-linear light.
+        if let embedded {
+            let steps=192
+            p[3]=[1/halfDiagonal,Float(steps),1,0]
+            for i in 0...steps {
+                let radius=Float(i)/Float(steps)
+                p.append([embedded.factor(at:radius),0,0,0])
+            }
+        }
+        return p
     }
 
     // Check the whole perimeter, not just the corners. Along an edge the

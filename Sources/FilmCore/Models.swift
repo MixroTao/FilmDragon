@@ -235,6 +235,11 @@ public struct CameraInfo: Sendable {
     public internal(set) var decoders: RAWDecoderInfo?
     public internal(set) var lensSupport: LensSupport = .unavailable
     var lensProfile: LensProfile?
+    public var lensSource: String {
+        guard let lensProfile else { return "Apple" }
+        if lensProfile.embeddedWarp == nil { return "Lensfun" }
+        return lensProfile.shading == nil ? "CR3" : "CR3 + Lensfun"
+    }
     public var dimensions: String { "\(width) × \(height)" }
 }
 

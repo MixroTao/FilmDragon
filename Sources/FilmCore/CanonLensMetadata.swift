@@ -3,14 +3,52 @@ import Foundation
 /// Apple RAW can apply Canon's peripheral illumination data even when its
 /// switch for lens corrections is unavailable. Locate the still's CTMD sample
 /// through its own track, never by searching compressed image bytes.
-enum CanonLensMetadata {
-    static func hasIllumination(_ url: URL) -> Bool {
-        guard url.isFileURL, url.pathExtension.lowercased() == "cr3",
-              let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return false }
-        return hasIllumination(in: data)
+struct CanonLensMetadata: Sendable {
+    struct Curve: Sendable {
+        // Coordinates are CTMD radii, values are relative to the optical centre.
+        let points: [SIMD2<Float>]
+
+        func value(at radius: Float) -> Float {
+            guard let next = points.firstIndex(where: { $0.x >= radius }) else { return points.last!.y }
+            if next == 0 { return points[0].y }
+            let a = points[next-1], b = points[next]
+            return a.y + (b.y-a.y) * ((radius-a.x)/(b.x-a.x))
+        }
     }
 
-    static func hasIllumination(in data: Data) -> Bool {
+    struct Warp: Sendable {
+        private let reciprocal: Curve
+
+        init?(_ curve: Curve, halfDiagonal: Float, shortSide: Float) {
+            guard halfDiagonal.isFinite, halfDiagonal > 0, shortSide > 0, shortSide <= halfDiagonal,
+                  let end = curve.points.last, end.x >= halfDiagonal else { return nil }
+            // A point on the perimeter must land inside the source. Since the
+            // radial map is increasing, check the two limits and every knot.
+            var peak = max(1, curve.value(at: shortSide), curve.value(at: halfDiagonal))
+            for p in curve.points where p.x > shortSide && p.x < halfDiagonal {
+                peak = max(peak,p.y)
+            }
+            // The camera tabulates c at source radius s, with d = s/c(s).
+            // On each linear segment of c, 1/c is linear in d. Invert the
+            // knots once, including the minimum crop for pincushion lenses.
+            reciprocal = Curve(points: curve.points.map {
+                SIMD2($0.x * peak / ($0.y * halfDiagonal), peak / $0.y)
+            })
+        }
+
+        func factor(at radius: Float) -> Float { 1 / reciprocal.value(at: radius) }
+    }
+
+    let illumination: Curve?
+    let distortion: Curve?
+
+    static func read(_ url: URL) -> Self? {
+        guard url.isFileURL, url.pathExtension.lowercased() == "cr3",
+              let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
+        return read(in: data)
+    }
+
+    static func read(in data: Data) -> Self? {
         data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             func be32(_ i: Int) -> Int {
                 Int(UInt32(bigEndian: bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)))
@@ -46,7 +84,7 @@ enum CanonLensMetadata {
 
             let file = 0..<bytes.count
             guard bytes.count >= 12, tag(4) == "ftyp", tag(8) == "crx ",
-                  let movie = boxes(file,"moov").first else { return false }
+                  let movie = boxes(file,"moov").first else { return nil }
             let media = boxes(file,"mdat")
             for track in boxes(movie,"trak") {
                 guard let mdia = boxes(track,"mdia").first,
@@ -74,27 +112,34 @@ enum CanonLensMetadata {
                 var i = start
                 while end-i >= 12 {
                     let length = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)))
-                    guard length >= 12, length <= end-i else { return false }
+                    guard length >= 12, length <= end-i else { return nil }
                     if le16(i+4) == 14, length == 340 {
-                        // Type 14: 12-byte header, three point counts, then
-                        // seven slots of 23 UInt16s. Use only the first pair.
-                        let base = i+12
-                        let n = le16(base)
-                        guard (2...23).contains(n), le16(base+6) == 8191,
-                              le16(base+52) == 0 else { return false }
-                        var last = 0, nontrivial = false
-                        for k in 1..<n {
-                            let light = le16(base+6+2*k), radius = le16(base+52+2*k)
-                            guard light > 0, radius > last else { return false }
-                            last = radius
-                            if light != 8191 { nontrivial = true }
+                        // Three independent counts, seven slots of 23 words.
+                        // The two colour curves are not geometry calibrations.
+                        func word(_ k: Int) -> Int { le16(i+12+2*k) }
+                        func curve(count: Int, values: Int, radii: Int, unity: Int) -> Curve? {
+                            guard (2...23).contains(count), word(values) == unity,
+                                  word(radii) == 0 else { return nil }
+                            var points = [SIMD2<Float>(0,1)]
+                            for k in 1..<count {
+                                let radius = Float(word(radii+k)), value = Float(word(values+k))/Float(unity)
+                                let last = points[k-1]
+                                guard value > 0, radius > last.x else { return nil }
+                                if values == 118 {
+                                    guard (0.5...1.5).contains(value),
+                                          radius/value > last.x/last.y else { return nil }
+                                }
+                                points.append(SIMD2(radius,value))
+                            }
+                            return points.contains(where: { $0.y != 1 }) ? Curve(points:points) : nil
                         }
-                        return nontrivial
+                        return Self(illumination:curve(count:word(0),values:3,radii:26,unity:8191),
+                                    distortion:curve(count:word(2),values:118,radii:141,unity:16384))
                     }
                     i += length
                 }
             }
-            return false
+            return nil
         }
     }
 }
