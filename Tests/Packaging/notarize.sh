@@ -6,7 +6,7 @@ export GIT_DIR=$(git rev-parse --absolute-git-dir)
 testdir=$(mktemp -d "$PWD/.build/test-notarize.XXXXXX")
 trap 'rm -rf "$testdir"' EXIT
 mkdir "$testdir"/{Packaging,dist,stub}
-cp Packaging/{build,notarize}.sh "$testdir/Packaging/"
+cp Packaging/{build,notarize,release-assets}.sh "$testdir/Packaging/"
 cp dist/builds.tsv "$testdir/dist/"
 IFS=$'\t' read -r utc version number revision file hash < <(tail -1 dist/builds.tsv)
 cp "dist/$file" "$testdir/dist/"
@@ -44,7 +44,17 @@ plutil -insert Distributions -json '[{}]' "$archive/Info.plist"
 reject 'has a submission' submit AAAAAAAAAA
 mkdir "dist/Apple-$version-$number"
 reject 'Already exported' export
-rmdir "dist/Apple-$version-$number"
+# Renaming a local DMG and copying its checksum must not permit publishing it.
+dir="dist/Apple-$version-$number"
+name="FilmDragon-$version-$number-notarized.dmg"
+cp "dist/$file" "$dir/$name"
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$utc" "$version" "$number" "$revision" "$name" "$hash" > "$dir/builds.tsv"
+if Packaging/release-assets.sh "$version" "$number" > staged.log 2> rejection.log; then
+    print -u2 'An app without a notarization ticket was staged'
+    exit 1
+fi
+[[ ! -s staged.log && -z "$(find .build -name "release.*" -type d)" ]]
+rm -r "$dir"
 echo 'test' >> "dist/$file"
 reject 'checksum mismatch' prepare
 print 'Notarization packaging checks passed.'

@@ -47,6 +47,8 @@ Packaging/build.sh notarize export
 
 发布用的 `*-notarized.dmg`、校验文件和构建记录位于 `dist/Apple-版本-构建号/`。原 DMG 和标签保留不变。可用 `Tests/Packaging/notarize.sh` 在本地模拟提交并检查保护措施，测试不会联系 Apple。
 
+Mac 正式发布前必须先通过 Apple 公证。运行 `Packaging/release-assets.sh 版本号 构建号`，例如 `Packaging/release-assets.sh 1.13.0 36`。脚本挂载待发布的 DMG，验证里面的应用签名、公证凭据、Gatekeeper、版本和源码，全部通过后才输出附件目录。上传其中的 `FilmDragon.dmg` 和 `FilmDragon.dmg.sha256`。
+
 ## iPhone 渲染与测试
 
 手机按导出尺寸预留少量余量解码 RAW，选择原图时按原始分辨率解码。胶片处理后在线性空间缩图。拖动滑条时预览长边上限为 1280 像素，松手后为 4096 像素。批量导出逐张处理，减少内存占用。
